@@ -1,0 +1,182 @@
+-- Shows where you are: the district name in the bottom-left corner, and
+-- the name of a building in the middle of the screen when you walk in.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "LocationHud"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- District card -------------------------------------------------------------------
+
+local card = Instance.new("Frame")
+card.Name = "District"
+card.AnchorPoint = Vector2.new(0, 1)
+card.Position = UDim2.new(0, 20, 1, -24)
+card.Size = UDim2.fromOffset(300, 58)
+card.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+card.BackgroundTransparency = 0.35
+card.Parent = gui
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = card
+
+local stripe = Instance.new("Frame")
+stripe.Size = UDim2.new(0, 5, 1, -16)
+stripe.Position = UDim2.fromOffset(10, 8)
+stripe.BorderSizePixel = 0
+stripe.BackgroundColor3 = Color3.fromRGB(250, 220, 120)
+stripe.Parent = card
+
+local districtLabel = Instance.new("TextLabel")
+districtLabel.BackgroundTransparency = 1
+districtLabel.Position = UDim2.fromOffset(24, 6)
+districtLabel.Size = UDim2.new(1, -30, 0, 28)
+districtLabel.Font = Enum.Font.GothamBlack
+districtLabel.TextSize = 24
+districtLabel.TextXAlignment = Enum.TextXAlignment.Left
+districtLabel.TextColor3 = Color3.new(1, 1, 1)
+districtLabel.Text = ""
+districtLabel.Parent = card
+
+local blurbLabel = Instance.new("TextLabel")
+blurbLabel.BackgroundTransparency = 1
+blurbLabel.Position = UDim2.fromOffset(24, 32)
+blurbLabel.Size = UDim2.new(1, -30, 0, 18)
+blurbLabel.Font = Enum.Font.Gotham
+blurbLabel.TextSize = 15
+blurbLabel.TextXAlignment = Enum.TextXAlignment.Left
+blurbLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
+blurbLabel.Text = ""
+blurbLabel.Parent = card
+
+-- Building banner -------------------------------------------------------------------
+
+local banner = Instance.new("Frame")
+banner.Name = "Place"
+banner.AnchorPoint = Vector2.new(0.5, 0)
+banner.Position = UDim2.new(0.5, 0, 0, 120)
+banner.Size = UDim2.fromOffset(460, 70)
+banner.BackgroundTransparency = 1
+banner.Parent = gui
+
+local placeLabel = Instance.new("TextLabel")
+placeLabel.BackgroundTransparency = 1
+placeLabel.Size = UDim2.new(1, 0, 0, 42)
+placeLabel.Font = Enum.Font.GothamBlack
+placeLabel.TextSize = 34
+placeLabel.TextColor3 = Color3.new(1, 1, 1)
+placeLabel.TextStrokeTransparency = 0.4
+placeLabel.TextTransparency = 1
+placeLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+placeLabel.Parent = banner
+
+local kindLabel = Instance.new("TextLabel")
+kindLabel.BackgroundTransparency = 1
+kindLabel.Position = UDim2.fromOffset(0, 42)
+kindLabel.Size = UDim2.new(1, 0, 0, 22)
+kindLabel.Font = Enum.Font.GothamMedium
+kindLabel.TextSize = 18
+kindLabel.TextColor3 = Color3.fromRGB(255, 215, 120)
+kindLabel.TextStrokeTransparency = 0.5
+kindLabel.TextTransparency = 1
+kindLabel.Parent = banner
+
+local FADE = TweenInfo.new(0.4)
+local showToken = 0
+
+local function showPlace(name: string, kind: string)
+	showToken += 1
+	local token = showToken
+	placeLabel.Text = name
+	kindLabel.Text = string.upper(kind)
+	TweenService:Create(placeLabel, FADE, { TextTransparency = 0, TextStrokeTransparency = 0.4 }):Play()
+	TweenService:Create(kindLabel, FADE, { TextTransparency = 0, TextStrokeTransparency = 0.5 }):Play()
+	task.delay(3, function()
+		if token == showToken then
+			TweenService:Create(placeLabel, FADE, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+			TweenService:Create(kindLabel, FADE, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		end
+	end)
+end
+
+-- Zones -----------------------------------------------------------------------------
+
+local placeZones: { BasePart } = {}
+local districtZones: { BasePart } = {}
+
+local function consider(item: Instance)
+	if not item:IsA("BasePart") then
+		return
+	end
+	if item.Name == "Zone" and item:GetAttribute("Place") then
+		table.insert(placeZones, item)
+	elseif item.Name == "DistrictZone" then
+		table.insert(districtZones, item)
+	end
+end
+
+local function inside(zone: BasePart, pos: Vector3): boolean
+	local p = zone.CFrame:PointToObjectSpace(pos)
+	local h = zone.Size / 2
+	return math.abs(p.X) <= h.X and math.abs(p.Y) <= h.Y and math.abs(p.Z) <= h.Z
+end
+
+local city = Workspace:WaitForChild("City")
+for _, item in city:GetDescendants() do
+	consider(item)
+end
+city.DescendantAdded:Connect(consider)
+
+local currentDistrict: string? = nil
+local currentPlace: BasePart? = nil
+
+while true do
+	task.wait(0.25)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		continue
+	end
+	local pos = root.Position
+
+	local district: BasePart? = nil
+	for _, zone in districtZones do
+		if zone.Parent and inside(zone, pos) then
+			district = zone
+			break
+		end
+	end
+	local name = if district then district:GetAttribute("District") else (city:GetAttribute("CityName") or "Outskirts")
+	if name ~= currentDistrict then
+		currentDistrict = name
+		districtLabel.Text = string.upper(tostring(name))
+		blurbLabel.Text = if district then tostring(district:GetAttribute("Blurb") or "") else "Outskirts"
+		local color = district and district:GetAttribute("Color")
+		if typeof(color) == "Color3" then
+			stripe.BackgroundColor3 = color
+		end
+		card.BackgroundTransparency = 0.1
+		TweenService:Create(card, TweenInfo.new(1), { BackgroundTransparency = 0.35 }):Play()
+	end
+
+	local place: BasePart? = nil
+	for _, zone in placeZones do
+		if zone.Parent and inside(zone, pos) then
+			place = zone
+			break
+		end
+	end
+	if place ~= currentPlace then
+		currentPlace = place
+		if place then
+			showPlace(tostring(place:GetAttribute("Place")), tostring(place:GetAttribute("Kind") or ""))
+		end
+	end
+end
