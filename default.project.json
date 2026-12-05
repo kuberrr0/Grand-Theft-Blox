@@ -25,6 +25,14 @@
         }
       },
       "$className": "StarterPlayer"
+    },
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 3072
+      }
     }
   }
 }
