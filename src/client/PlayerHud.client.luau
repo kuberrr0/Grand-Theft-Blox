@@ -72,7 +72,7 @@ local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {
 local bars = make("Frame", gui, {
 	Name = "Vitals",
 	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 262, 1, -36),
+	Position = UDim2.new(0, 222, 1, -36),
 	Size = UDim2.fromOffset(200, 34),
 	BackgroundTransparency = 1,
 })
@@ -256,7 +256,7 @@ end)
 local toasts = make("Frame", gui, {
 	Name = "Toasts",
 	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 262, 1, -84),
+	Position = UDim2.new(0, 222, 1, -84),
 	Size = UDim2.fromOffset(260, 160),
 	BackgroundTransparency = 1,
 })
