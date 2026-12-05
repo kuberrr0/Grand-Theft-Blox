@@ -24,6 +24,9 @@ end
 -- Money and business ----------------------------------------------------------------------------
 
 def("Bank", {
+	footprint = "large",
+	roomWidth = 64,
+	roomDepth = 52,
 	label = "Bank",
 	names = { "Palmhaven Savings & Trust", "Coastal Credit Union" },
 	interior = Commerce.Bank,
@@ -43,10 +46,13 @@ def("Bank", {
 })
 
 def("Office", {
+	footprint = "large",
+	roomWidth = 64,
+	roomDepth = 52,
 	label = "Offices",
 	names = { "Meridian Tower", "Harborview Plaza", "Sunset Exchange", "Coral Point Offices", "Bayline Center" },
 	interior = Commerce.Office,
-	floors = { 8, 14 },
+	floors = { 12, 22 },
 	wall = rgb(80, 110, 140),
 	trim = rgb(200, 205, 210),
 	glass = rgb(70, 110, 150),
@@ -80,10 +86,13 @@ def("SmallOffice", {
 })
 
 def("Hotel", {
+	footprint = "large",
+	roomWidth = 64,
+	roomDepth = 52,
 	label = "Hotel",
 	names = { "Hotel Azure", "The Grand Palm Hotel" },
 	interior = Leisure.Hotel,
-	floors = { 10, 16 },
+	floors = { 12, 18 },
 	wall = rgb(240, 236, 225),
 	trim = rgb(200, 170, 90),
 	glass = rgb(60, 90, 120),
@@ -211,12 +220,14 @@ def("Convenience", {
 })
 
 def("GasStation", {
+	roomWidth = 36,
+	roomDepth = 24,
 	label = "Gas Station",
 	names = { "PalmFuel", "Sunrise Gas" },
 	short = "FUEL",
 	interior = Commerce.GasStation,
 	floors = { 0, 0 },
-	shell = Vector2.new(28, 20), -- a small shop at the back of the lot
+	shell = Vector2.new(36, 24), -- a small shop at the back of the lot
 	wall = rgb(245, 245, 245),
 	trim = rgb(230, 60, 40),
 	accent = rgb(230, 60, 40),
@@ -261,6 +272,9 @@ def("Electronics", {
 })
 
 def("Supermarket", {
+	footprint = "large",
+	roomWidth = 124,
+	roomDepth = 56,
 	label = "Supermarket",
 	names = { "FreshCo Market" },
 	interior = Commerce.Supermarket,
@@ -349,6 +363,9 @@ def("Florist", {
 })
 
 def("Dealership", {
+	footprint = "large",
+	roomWidth = 150,
+	roomDepth = 56,
 	label = "Car Dealership",
 	names = { "Coastline Motors" },
 	interior = Commerce.Dealership,
@@ -486,6 +503,8 @@ def("Bar", {
 -- Nightlife and fun -------------------------------------------------------------------------------
 
 def("Nightclub", {
+	roomWidth = 60,
+	roomDepth = 52,
 	label = "Nightclub",
 	names = { "PULSE", "VELVET" },
 	interior = Leisure.Nightclub,
@@ -530,6 +549,9 @@ def("Arcade", {
 })
 
 def("Cinema", {
+	footprint = "large",
+	roomWidth = 120,
+	roomDepth = 56,
 	label = "Movie Theater",
 	names = { "Starlight Cinema" },
 	interior = Leisure.Cinema,
@@ -625,6 +647,9 @@ def("Laundromat", {
 -- Homes ----------------------------------------------------------------------------------------
 
 def("Apartments", {
+	footprint = "large",
+	roomWidth = 56,
+	roomDepth = 48,
 	label = "Apartments",
 	names = { "The Palms Residences", "Bayview Lofts", "Coral Court", "Seabreeze Towers", "Marina Heights" },
 	interior = Leisure.Apartments,
@@ -647,6 +672,9 @@ def("Apartments", {
 -- Public services --------------------------------------------------------------------------------
 
 def("Hospital", {
+	footprint = "large",
+	roomWidth = 110,
+	roomDepth = 52,
 	label = "Hospital",
 	names = { "Palmhaven General Hospital" },
 	interior = Civic.Hospital,
@@ -668,6 +696,9 @@ def("Hospital", {
 })
 
 def("Police", {
+	footprint = "large",
+	roomWidth = 110,
+	roomDepth = 52,
 	label = "Police Station",
 	names = { "Palmhaven Police Dept." },
 	interior = Civic.Police,

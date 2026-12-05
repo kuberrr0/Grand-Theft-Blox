@@ -246,10 +246,25 @@ function Shell.build(parent: Instance, cf: CFrame, W: number, D: number, spec, r
 	local ib = b:at(0, FLOOR, 0) -- inside builder: y = 0 is the floor
 	local wallH = GH - FLOOR
 
+	-- The shop floor ("room") sits at the front. Big buildings keep it to a
+	-- sensible size and close off the rest as back rooms.
+	local roomW = math.min(W, spec.roomWidth or 52)
+	local roomD = math.min(D, spec.roomDepth or 46)
+	local fullW = roomW >= W - 0.01
+	local fullD = roomD >= D - 0.01
+	local hx = roomW / 2 - T
+	local hz = roomD / 2 - T
+	local zc = -D / 2 + roomD / 2 -- middle of the room
+	local roomBack = -D / 2 + roomD - T -- inside face of the room's back wall
+
 	-- Outer walls
 	local garage = spec.garage == true
 	local doorTop = if garage then 12 else DOOR_HEIGHT
-	local front = frontOpenings(W, doorX, dw, storefront, doorTop)
+	local front = {}
+	local shift = (W - roomW) / 2
+	for _, h in frontOpenings(roomW, doorX, dw, storefront, doorTop) do
+		table.insert(front, { from = h.from + shift, to = h.to + shift, bottom = h.bottom, top = h.top, glass = h.glass })
+	end
 	ib:wall(-W / 2, -D / 2 + T / 2, W / 2, -D / 2 + T / 2, wallH, T, wall, wallMat, front, spec.glass)
 	local sideLen = D - 2 * T
 	local side = if spec.sideWindows == false then {} else sideOpenings(sideLen)
@@ -257,25 +272,41 @@ function Shell.build(parent: Instance, cf: CFrame, W: number, D: number, spec, r
 	ib:wall(W / 2 - T / 2, -D / 2 + T, W / 2 - T / 2, D / 2 - T, wallH, T, wall, wallMat, side, spec.glass)
 	ib:wall(-W / 2, D / 2 - T / 2, W / 2, D / 2 - T / 2, wallH, T, wall, wallMat, nil)
 
+	-- Walls closing off the back rooms
+	local inMat = spec.inWallMaterial or Enum.Material.SmoothPlastic
+	if not fullW then
+		for _, sx in { -1, 1 } do
+			local x = sx * (roomW / 2 - T / 2)
+			ib:wall(x, -D / 2 + T, x, roomBack + (if fullD then 0 else T), wallH, T, inWall, inMat, nil)
+		end
+	end
+	if not fullD then
+		ib:wall(-hx - (if fullW then 0 else T), roomBack + T / 2, hx + (if fullW then 0 else T), roomBack + T / 2, wallH, T, inWall, inMat, nil)
+		-- a staff door into the back
+		ib:box(hx - 4, 0, roomBack - 0.08, 4, 8.5, 0.2, Color3.fromRGB(120, 110, 100), Enum.Material.Wood, { collide = false })
+		ib:sign(hx - 4, 8.8, roomBack - 0.15, 4, 0.9, "STAFF ONLY", { bg = Kit.Black, fg = Kit.White })
+	end
+
 	-- Inside lining so the room has its own wall colour
 	local lin = 0.12
-	local inMat = spec.inWallMaterial or Enum.Material.SmoothPlastic
-	ib:wall(-W / 2 + T, -D / 2 + T + lin / 2, W / 2 - T, -D / 2 + T + lin / 2, wallH - 0.7, lin, inWall, inMat, (function()
-		-- shift the front holes because this lining starts T further in
-		local holes = {}
-		for _, h in noGlass(front) do
-			table.insert(holes, { from = h.from - T, to = h.to - T, bottom = h.bottom, top = h.top })
-		end
-		return holes
-	end)())
-	ib:wall(-W / 2 + T + lin / 2, -D / 2 + T + lin, -W / 2 + T + lin / 2, D / 2 - T, wallH - 0.7, lin, inWall, inMat, noGlass(side))
-	ib:wall(W / 2 - T - lin / 2, -D / 2 + T + lin, W / 2 - T - lin / 2, D / 2 - T, wallH - 0.7, lin, inWall, inMat, noGlass(side))
-	ib:wall(-W / 2 + T, D / 2 - T - lin / 2, W / 2 - T, D / 2 - T - lin / 2, wallH - 0.7, lin, inWall, inMat, nil)
+	local lining = {}
+	for _, h in noGlass(front) do
+		-- the lining starts further in than the outer wall, so shift the holes
+		table.insert(lining, { from = h.from - (W / 2 - hx), to = h.to - (W / 2 - hx), bottom = h.bottom, top = h.top })
+	end
+	ib:wall(-hx, -D / 2 + T + lin / 2, hx, -D / 2 + T + lin / 2, wallH - 0.7, lin, inWall, inMat, lining)
+	if fullW then
+		ib:wall(-hx + lin / 2, -D / 2 + T + lin, -hx + lin / 2, roomBack, wallH - 0.7, lin, inWall, inMat, noGlass(side))
+		ib:wall(hx - lin / 2, -D / 2 + T + lin, hx - lin / 2, roomBack, wallH - 0.7, lin, inWall, inMat, noGlass(side))
+	end
+	if fullD then
+		ib:wall(-hx, roomBack - lin / 2, hx, roomBack - lin / 2, wallH - 0.7, lin, inWall, inMat, nil)
+	end
 	-- skirting board
-	ib:box(0, 0, D / 2 - T - 0.2, W - 2 * T, 0.6, 0.15, spec.trim, Enum.Material.SmoothPlastic, { collide = false })
+	ib:box(0, 0, roomBack - 0.2, 2 * hx, 0.6, 0.15, spec.trim, Enum.Material.SmoothPlastic, { collide = false })
 
 	-- Ceiling with an even light over the whole room
-	local ceiling = ib:box(0, wallH - 0.7, 0, W - 2 * T, 0.7, D - 2 * T, spec.ceilingColor or Kit.White, Enum.Material.SmoothPlastic, {
+	local ceiling = ib:box(0, wallH - 0.7, zc, 2 * hx, 0.7, 2 * hz, spec.ceilingColor or Kit.White, Enum.Material.SmoothPlastic, {
 		name = "Ceiling",
 	})
 	local light = Instance.new("SurfaceLight")
@@ -289,12 +320,12 @@ function Shell.build(parent: Instance, cf: CFrame, W: number, D: number, spec, r
 	local ceilY = wallH - 0.7
 	-- visible light panels
 	if spec.ceilingPanels ~= false then
-		local cols = math.max(1, math.floor(W / 14))
-		local rows = math.max(1, math.floor(D / 14))
+		local cols = math.max(1, math.floor(roomW / 14))
+		local rows = math.max(1, math.floor(roomD / 14))
 		for i = 1, cols do
 			for j = 1, rows do
-				local lx = -W / 2 + i * W / (cols + 1)
-				local lz = -D / 2 + j * D / (rows + 1)
+				local lx = -roomW / 2 + i * roomW / (cols + 1)
+				local lz = -D / 2 + j * roomD / (rows + 1)
 				ib:lamp(lx, ceilY, lz, { sx = 4, sz = 4, color = spec.lightColor or Kit.WarmLight })
 			end
 		end
@@ -364,15 +395,16 @@ function Shell.build(parent: Instance, cf: CFrame, W: number, D: number, spec, r
 
 	-- Fill the room
 	if spec.interior then
-		local ok, err = pcall(spec.interior, ib, W, D, {
+		-- the furnishing code works around the middle of the room
+		local ok, err = pcall(spec.interior, ib:at(0, 0, zc), roomW, roomD, {
 			rng = rng,
 			spec = spec,
 			ceiling = ceilY,
 			doorX = doorX,
-			hx = W / 2 - T,
-			hz = D / 2 - T,
+			hx = hx,
+			hz = hz,
 			name = name,
-			outside = b,
+			outside = b:at(0, 0, zc),
 		})
 		if not ok then
 			warn("[City] could not furnish " .. name .. ": " .. tostring(err))
@@ -387,8 +419,8 @@ function Shell.build(parent: Instance, cf: CFrame, W: number, D: number, spec, r
 	zone.CanQuery = false
 	zone.CanTouch = false
 	zone.Transparency = 1
-	zone.Size = Vector3.new(W - 2 * T, GH, D - 2 * T)
-	zone.CFrame = cf * CFrame.new(0, GH / 2, 0)
+	zone.Size = Vector3.new(2 * hx, GH, 2 * hz)
+	zone.CFrame = cf * CFrame.new(0, GH / 2, zc)
 	zone:SetAttribute("Place", name)
 	zone:SetAttribute("Kind", spec.label or spec.kind)
 	zone.Parent = model
