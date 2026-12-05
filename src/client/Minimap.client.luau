@@ -1,7 +1,7 @@
 -- The minimap in the bottom-left corner, and the full city map (press M).
 --
--- The minimap turns with your camera so "up" is always the way you are
--- looking, and zooms out as you drive faster. Important places have
+-- North is always up on the minimap (the arrow in the middle is you and
+-- points the way you face), and it zooms out as you drive faster. Important places have
 -- icons. On the full map, click anywhere to set a waypoint: a purple
 -- route then shows the way along the streets on both maps. Right-click
 -- (or press M and click the marker again) to clear it.
@@ -30,7 +30,7 @@ end
 
 local G = Grid.Ground -- the map covers the whole grass square
 local HALF_G = G / 2
-local SIZE = 230 -- minimap size on screen, in pixels
+local SIZE = 190 -- minimap size on screen, in pixels
 
 local rgb = Color3.fromRGB
 local COLORS = {
@@ -94,19 +94,19 @@ local function rect(parent: Instance, x: number, z: number, w: number, d: number
 	})
 end
 
--- A line between two world points, a fixed number of pixels thick
+-- A straight north-south or east-west line between two world points, a
+-- fixed number of pixels thick. (Lines are never turned at an angle:
+-- turned frames are not clipped to the minimap's window.)
 local function line(parent: Instance, a: Vector3, b: Vector3, thickness: number, color: Color3, z_: number): Frame?
-	local delta = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
-	local length = delta.Magnitude
-	if length < 0.5 then
+	local dx, dz = math.abs(b.X - a.X), math.abs(b.Z - a.Z)
+	if dx < 0.5 and dz < 0.5 then
 		return nil
 	end
 	local mid = (a + b) / 2
 	return frame(parent, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(u(mid.X), u(mid.Z)),
-		Size = UDim2.new(length / G, thickness, 0, thickness),
-		Rotation = math.deg(math.atan2(delta.Z, delta.X)),
+		Size = if dx >= dz then UDim2.new(dx / G, thickness, 0, thickness) else UDim2.new(0, thickness, dz / G, thickness),
 		BackgroundColor3 = color,
 		ZIndex = z_,
 	})
@@ -286,22 +286,22 @@ local holder = frame(gui, {
 	BackgroundColor3 = COLORS.Frame,
 	BackgroundTransparency = 0.1,
 })
-corner(holder, UDim.new(1, 0))
+corner(holder, UDim.new(0, 10))
 local holderStroke = Instance.new("UIStroke")
 holderStroke.Color = rgb(255, 255, 255)
 holderStroke.Transparency = 0.6
 holderStroke.Thickness = 2
 holderStroke.Parent = holder
 
--- the round window the map shows through
-local mask = Instance.new("CanvasGroup")
-mask.Name = "Mask"
-mask.AnchorPoint = Vector2.new(0.5, 0.5)
-mask.Position = UDim2.fromScale(0.5, 0.5)
-mask.Size = UDim2.new(1, -8, 1, -8)
-mask.BackgroundColor3 = COLORS.Grass
-mask.Parent = holder
-corner(mask, UDim.new(1, 0))
+-- the window the map shows through (a plain frame that clips)
+local mask = frame(holder, {
+	Name = "Mask",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.new(1, -8, 1, -8),
+	BackgroundColor3 = COLORS.Grass,
+	ClipsDescendants = true,
+})
 
 local pivot = frame(mask, {
 	Name = "Pivot",
@@ -358,6 +358,7 @@ north.TextColor3 = Color3.new(1, 1, 1)
 north.Font = Enum.Font.GothamBlack
 north.TextSize = 13
 north.Text = "N"
+north.Position = UDim2.new(0.5, 0, 0, 0)
 north.ZIndex = 21
 north.Parent = holder
 corner(north, UDim.new(1, 0))
@@ -556,11 +557,14 @@ local function drawRoute(from: Vector3)
 	end
 	clearRoute()
 	routeKey = key
+	local startNode, endNode = Grid.node(pa, pb), Grid.node(ta, tb)
 	local points = {
 		Vector3.new(from.X, 0, from.Z),
-		Grid.node(pa, pb),
+		Vector3.new(from.X, 0, startNode.Z),
+		startNode,
 		Grid.node(ta, pb),
-		Grid.node(ta, tb),
+		endNode,
+		Vector3.new(target.X, 0, endNode.Z),
 		Vector3.new(target.X, 0, target.Z),
 	}
 	for i = 1, #points - 1 do
@@ -603,7 +607,7 @@ end)
 
 -- Every frame ----------------------------------------------------------------------
 
-local zoom = 0.6 -- pixels per stud on the minimap
+local zoom = 0.42 -- pixels per stud on the minimap
 local otherBlips: { [Player]: Frame } = {}
 
 local function blipFor(other: Player): Frame
@@ -671,28 +675,19 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- zoom out as you speed up
 	local speed = Vector3.new(body.AssemblyLinearVelocity.X, 0, body.AssemblyLinearVelocity.Z).Magnitude
-	local targetZoom = 0.62 - 0.27 * math.clamp(speed / 100, 0, 1)
+	local targetZoom = 0.42 - 0.17 * math.clamp(speed / 100, 0, 1)
 	zoom += (targetZoom - zoom) * math.min(1, dt * 2)
 
-	-- turn so the camera's direction is up
-	local look = camera.CFrame.LookVector
-	local heading = math.atan2(look.X, -look.Z)
-	local phi = -heading
-	pivot.Rotation = math.deg(phi)
+	-- north is always up
+	local phi = 0
 	mini.root.Size = UDim2.fromOffset(G * zoom, G * zoom)
 	mini.root.Position = UDim2.fromOffset(-(pos.X + HALF_G) * zoom, -(pos.Z + HALF_G) * zoom)
-	for _, icon in mini.icons do
-		icon.Rotation = -math.deg(phi)
-	end
 
 	local facing = body.CFrame.LookVector
 	local myHeading = math.atan2(facing.X, -facing.Z)
-	arrow.Rotation = math.deg(myHeading - heading)
+	arrow.Rotation = math.deg(myHeading)
 
 	local radius = SIZE / 2
-	local nx, ny = toScreen(0, -1, phi)
-	local len = math.sqrt(nx * nx + ny * ny)
-	north.Position = UDim2.fromOffset(radius + nx / len * (radius - 2), radius + ny / len * (radius - 2))
 
 	-- other players
 	for _, other in Players:GetPlayers() do
@@ -702,8 +697,7 @@ RunService.RenderStepped:Connect(function(dt)
 			local blip = blipFor(other)
 			if oroot then
 				local sx, sy = toScreen(oroot.Position.X - pos.X, oroot.Position.Z - pos.Z, phi)
-				local d = math.sqrt(sx * sx + sy * sy)
-				blip.Visible = d < radius - 8
+				blip.Visible = math.max(math.abs(sx), math.abs(sy)) < radius - 8
 				blip.Position = UDim2.fromOffset(radius + sx, radius + sy)
 			else
 				blip.Visible = false
@@ -767,7 +761,8 @@ RunService.RenderStepped:Connect(function(dt)
 			return
 		end
 		local sx, sy = toScreen(dx, dz, phi)
-		local d = math.sqrt(sx * sx + sy * sy)
+		-- off the edge of the square window? pin it to the border
+		local d = math.max(math.abs(sx), math.abs(sy))
 		if d > radius - 12 then
 			edgeMarker.Visible = true
 			edgeMarker.Position = UDim2.fromOffset(radius + sx / d * (radius - 12), radius + sy / d * (radius - 12))
