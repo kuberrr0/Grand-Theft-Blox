@@ -1,0 +1,4 @@
+-- This empty script replaces Roblox's built-in "Health" script, which
+-- would heal everyone back to full on its own. The game's own healing
+-- (only up to half, after a few quiet seconds) is in
+-- ServerScriptService > Server > Combat > Health.

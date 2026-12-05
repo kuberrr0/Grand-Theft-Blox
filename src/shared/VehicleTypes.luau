@@ -283,6 +283,37 @@ VehicleTypes.Van = {
 	TrafficWeight = 2,
 }
 
+-- Police patrol car: a tuned-up sedan. Never in normal traffic; the
+-- police bring their own (see Server/Police). You can steal one.
+VehicleTypes.Police = {
+	Label = "Palmhaven PD Cruiser",
+	Length = 15,
+	Width = 7,
+	Wheelbase = 9.4,
+	WheelRadius = 1.2,
+	WheelWidth = 1.1,
+	RideHeight = 0.8,
+	BodyHeight = 1.95,
+	CabinHeight = 2.65,
+	HoodEnd = -2.8,
+	Windshield = 2.6,
+	RoofEnd = 3,
+	RearGlass = 2,
+	Style = "sedan",
+	TopSpeed = 128,
+	Accel = 36,
+	Brake = 72,
+	Grip = 88,
+	SteerLock = 36,
+	Gears = 6,
+	ReverseSpeed = 30,
+	LateralGrip = 10,
+	DriftGrip = 1.3,
+	YawResponse = 10,
+	Colors = { rgb(240, 240, 242) },
+	TrafficWeight = 0,
+}
+
 VehicleTypes.Order = { "Compact", "Sedan", "Taxi", "Sports", "Muscle", "SUV", "Pickup", "Van" }
 
 -- Where the driver sits (left-hand drive: traffic keeps right)

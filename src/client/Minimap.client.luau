@@ -9,6 +9,7 @@
 -- The plan of the city comes from ReplicatedStorage.MapData, which the
 -- server writes when it builds the city.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -627,6 +628,27 @@ Players.PlayerRemoving:Connect(function(other)
 	end
 end)
 
+-- police on your tail: flashing red/blue dots (officers small, cars bigger)
+local policeBlips: { Frame } = {}
+local function policeBlip(i: number): Frame
+	local blip = policeBlips[i]
+	if not blip then
+		blip = frame(holder, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(8, 8),
+			BackgroundColor3 = rgb(255, 50, 50),
+			ZIndex = 19,
+		})
+		corner(blip, UDim.new(1, 0))
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = rgb(10, 10, 14)
+		stroke.Thickness = 1.5
+		stroke.Parent = blip
+		policeBlips[i] = blip
+	end
+	return blip
+end
+
 -- turn a world offset into a minimap offset (pixels from the middle)
 local function toScreen(dx: number, dz: number, phi: number): (number, number)
 	local x, y = dx * zoom, dz * zoom
@@ -687,6 +709,40 @@ RunService.RenderStepped:Connect(function(dt)
 				blip.Visible = false
 			end
 		end
+	end
+
+	-- the police (only while you're wanted, so the map stays calm otherwise)
+	local used = 0
+	if (player:GetAttribute("WantedLevel") or 0) > 0 then
+		local flash = (os.clock() * 4) % 1 < 0.5
+		local function show(p: Vector3, size: number)
+			local sx, sy = toScreen(p.X - pos.X, p.Z - pos.Z, phi)
+			local d = math.sqrt(sx * sx + sy * sy)
+			if d > radius - 6 then
+				-- off the edge: pin it to the rim
+				sx, sy = sx / d * (radius - 6), sy / d * (radius - 6)
+			end
+			used += 1
+			local blip = policeBlip(used)
+			blip.Visible = true
+			blip.Size = UDim2.fromOffset(size, size)
+			blip.Position = UDim2.fromOffset(radius + sx, radius + sy)
+			blip.BackgroundColor3 = if flash then rgb(255, 50, 50) else rgb(60, 110, 255)
+		end
+		for _, cop in CollectionService:GetTagged("Cop") do
+			local r = cop:FindFirstChild("HumanoidRootPart")
+			if r and r:IsA("BasePart") then
+				show(r.Position, 7)
+			end
+		end
+		for _, unit in CollectionService:GetTagged("PoliceLights") do
+			if unit:IsA("Model") and unit:GetAttribute("Siren") then
+				show(unit:GetPivot().Position, 11)
+			end
+		end
+	end
+	for i = used + 1, #policeBlips do
+		policeBlips[i].Visible = false
 	end
 
 	-- big map: where you are

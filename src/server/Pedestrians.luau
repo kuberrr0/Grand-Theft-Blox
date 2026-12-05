@@ -1,10 +1,14 @@
 -- People who walk loops around the city blocks.
--- If a car hits them they get knocked over, then get up and run off.
+-- If a car hits them they get knocked over, then get up and run off (a
+-- fast car can kill them). Gunfire nearby sends them running, and they
+-- can be hurt like anyone else (see Combat/Damage). Anyone who dies is
+-- replaced by someone new, out of sight, after a while.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Damage = require(script.Parent.Combat.Damage)
 
 local Pedestrians = {}
 
@@ -14,10 +18,15 @@ type PedData = {
 	route: { Vector3 },
 	index: number,
 	knocked: boolean,
+	redirect: boolean?,
+	calmAt: number?,
 }
 
 local folder: Folder
 local peds: { [Model]: PedData } = {}
+local deathListeners: { (model: Model, position: Vector3) -> () } = {}
+local spawnRng = Random.new()
+local routesForRespawn: { { Vector3 } } = {}
 
 local SKIN_TONES = {
 	Color3.fromRGB(255, 220, 185),
@@ -75,15 +84,55 @@ local function walkLoop(model: Model, data: PedData)
 			repeat
 				data.humanoid:MoveTo(target)
 				local reached = data.humanoid.MoveToFinished:Wait()
-			until reached or data.knocked or not model.Parent
-			if not data.knocked and math.random() < 0.3 then
+			until reached or data.knocked or data.redirect or not model.Parent or data.humanoid.Health <= 0
+			data.redirect = false
+			if data.calmAt and os.clock() > data.calmAt then
+				data.calmAt = nil
+				data.humanoid.WalkSpeed = Config.Pedestrians.WalkSpeed
+			end
+			if not data.knocked and not data.calmAt and math.random() < 0.3 then
 				task.wait(math.random(1, 4)) -- pause now and then
 			end
 		end
 	end
 end
 
-local function spawnPerson(rng: Random, routes: { { Vector3 } })
+local spawnPerson: (rng: Random, routes: { { Vector3 } }, awayFromPlayers: boolean?) -> ()
+
+-- Someone has died: they stay down for a while, then someone new turns up
+local function watchDeath(model: Model, data: PedData, replace: boolean)
+	data.humanoid.Died:Connect(function()
+		data.knocked = true
+		Damage.ragdoll(model)
+		local root = data.root
+		for _, fn in deathListeners do
+			task.spawn(fn, model, root.Position)
+		end
+		task.delay(25, function()
+			peds[model] = nil
+			model:Destroy()
+		end)
+		if replace and #routesForRespawn > 0 then
+			task.delay(20, function()
+				spawnPerson(spawnRng, routesForRespawn, true)
+			end)
+		end
+	end)
+end
+
+local function nearestPlayerDistance(pos: Vector3): number
+	local best = math.huge
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			best = math.min(best, (root.Position - pos).Magnitude)
+		end
+	end
+	return best
+end
+
+spawnPerson = function(rng: Random, routes: { { Vector3 } }, awayFromPlayers: boolean?)
 	local model = makePerson(rng)
 	if not model then
 		return
@@ -97,6 +146,15 @@ local function spawnPerson(rng: Random, routes: { { Vector3 } })
 
 	local route = pick(rng, routes)
 	local start = rng:NextInteger(1, #route)
+	if awayFromPlayers then
+		for _ = 1, 20 do
+			if nearestPlayerDistance(route[start]) > 200 then
+				break
+			end
+			route = pick(rng, routes)
+			start = rng:NextInteger(1, #route)
+		end
+	end
 	model:PivotTo(CFrame.new(route[start]))
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
@@ -116,6 +174,7 @@ local function spawnPerson(rng: Random, routes: { { Vector3 } })
 		knocked = false,
 	}
 	peds[model] = data
+	watchDeath(model, data, true)
 	task.spawn(walkLoop, model, data)
 end
 
@@ -141,6 +200,11 @@ function Pedestrians.knockDown(model: Model, carVelocity: Vector3): boolean
 
 	humanoid:MoveTo(root.Position) -- stop walking
 	humanoid.PlatformStand = true
+	-- a fast car does real harm
+	local impact = Vector3.new(carVelocity.X, 0, carVelocity.Z).Magnitude
+	if impact > 30 then
+		humanoid.Health -= (impact - 30) * 1.6
+	end
 	local flat = Vector3.new(carVelocity.X, 0, carVelocity.Z)
 	local speed = math.clamp(flat.Magnitude, 30, 90)
 	local push = (flat.Magnitude > 0.1 and flat.Unit or Vector3.zAxis) * speed + Vector3.new(0, 35, 0)
@@ -150,7 +214,7 @@ function Pedestrians.knockDown(model: Model, carVelocity: Vector3): boolean
 	end
 
 	task.delay(Config.Pedestrians.KnockdownTime, function()
-		if not model.Parent then
+		if not model.Parent or humanoid.Health <= 0 then
 			return
 		end
 		-- Stand back up where they landed (or back on their route if they fell off the map)
@@ -223,6 +287,7 @@ function Pedestrians.spawnBystander(position: Vector3)
 		knocked = false,
 	}
 	peds[model] = data
+	watchDeath(model, data, false)
 	task.spawn(walkLoop, model, data)
 	task.delay(8, function()
 		if model.Parent then
@@ -231,13 +296,54 @@ function Pedestrians.spawnBystander(position: Vector3)
 	end)
 	-- they go home after a while, so the crowd doesn't keep growing
 	task.delay(90, function()
-		peds[model] = nil
-		model:Destroy()
+		if humanoid.Health > 0 then
+			peds[model] = nil
+			model:Destroy()
+		end
 	end)
+end
+
+-- Everyone on the street (for the police and for witnesses)
+function Pedestrians.all(): { [Model]: PedData }
+	return peds
+end
+
+-- Run fn whenever someone on the street dies (model, where)
+function Pedestrians.onDeath(fn: (model: Model, position: Vector3) -> ())
+	table.insert(deathListeners, fn)
+end
+
+-- Something scary happened here (gunshots, an explosion): everyone close
+-- by runs off the other way for a while
+function Pedestrians.panic(position: Vector3, radius: number)
+	for model, data in peds do
+		if data.knocked or data.humanoid.Health <= 0 then
+			continue
+		end
+		local away = data.root.Position - position
+		if away.Magnitude > radius then
+			continue
+		end
+		-- head for whichever corner of their loop is furthest from the danger
+		local best, bestIndex = -1, data.index
+		for i, point in data.route do
+			local d = (point - position).Magnitude
+			if d > best then
+				best, bestIndex = d, i
+			end
+		end
+		data.index = bestIndex - 1
+		data.humanoid.WalkSpeed = Config.Pedestrians.FleeSpeed
+		data.calmAt = os.clock() + 10
+		data.redirect = true
+		data.humanoid:MoveTo(data.root.Position + (if away.Magnitude > 0.1 then away.Unit else Vector3.xAxis) * 12)
+		local _ = model
+	end
 end
 
 function Pedestrians.start(city)
 	allRoutes = city.WalkRoutes
+	routesForRespawn = city.WalkRoutes
 	folder = city.PedestrianFolder
 	local rng = Random.new(Config.City.Seed + 1)
 	for _ = 1, Config.Pedestrians.Count do
