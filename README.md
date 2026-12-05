@@ -6,9 +6,34 @@ Studio for you, live, while Studio is open.
 
 ## What's in the game so far
 
-- **A city that builds itself.** When you press Play, the game builds a
-  3 x 3 grid of city blocks with roads, crosswalks, sidewalks, buildings,
-  street lamps, a plaza with a fountain, and trees. Nothing is placed by hand.
+- **A city that builds itself.** When you press Play, the game builds the
+  city of **Palmhaven**: a 5 x 5 grid of blocks split into districts
+  (Downtown, Market Square, Neon Row, Civic Center, Palm Heights,
+  Ironworks, Auto Row and the Central Plaza). Nothing is placed by hand.
+- **Every building can be walked into.** Glass doors slide open as you
+  walk up, and each ground floor is furnished for what the place is:
+  - **Money and business:** banks (tellers, vault door, deposit boxes),
+    office towers (reception, elevators, meeting room), law and realty
+    offices, a hotel lobby with a chandelier.
+  - **Shops:** jewelry and watch stores, clothing and shoe stores, an
+    electronics store with a TV wall, a supermarket, convenience stores,
+    gas stations with pumps and a price sign, a pharmacy, bookstore,
+    pawn shop, hardware store, florist, a car dealership with cars on
+    turntables, and a gun store with a shooting range.
+  - **Food and drink:** diners, coffee shops, a pizzeria with a brick
+    oven, a burger place, a bakery and bars with pool tables.
+  - **Fun:** nightclubs with a flashing dance floor and DJ booth, an
+    arcade, a movie theater with a screen room, a gym, barber shops, a
+    tattoo parlor and a laundromat.
+  - **Public services:** a hospital (emergency beds, helipad on the roof),
+    a police station (front desk, holding cells), a fire station with a
+    fire truck.
+  - **Homes:** apartment lobbies with mailboxes and elevators.
+- **Street life.** Palm trees, benches, bins, bus stops, newspaper boxes,
+  street-name signs and working traffic lights on every corner, plus
+  small parks and car parks.
+- **Where am I?** The bottom-left corner shows which district you're in,
+  and walking into a building shows its name.
 - **Cars you can drive.** Walk up to any parked car and press **E**.
   - **W / S**: gas and brake (hold S to reverse)
   - **A / D**: steer
@@ -89,7 +114,7 @@ You only do this once. It takes about 10 minutes.
    Server**, **StarterPlayer → StarterPlayerScripts → Client** and
    **ReplicatedStorage → Shared**.
 
-4. **Press Play** (or F5). The city builds itself and you spawn in the plaza.
+4. **Press Play** (or F5). The city builds itself (give it a few seconds) and you spawn in the plaza.
    A pink car is parked right next to you.
 
 5. When you're done, stop the test, then in Terminal press **Ctrl + C** to
@@ -123,6 +148,14 @@ Open `src/shared/Config.luau` in any text editor (TextEdit works; use
 and people there are, how fast cars go, or how much trouble earns a star.
 Save the file, and Rojo sends it to Studio. Press Play again to try it.
 
+## Changing what's on each street
+
+Open `src/server/World/CityLayout.luau`. Each city block is one line,
+listing the four buildings on its corners, for example
+`{ "Bank", "NW" }`. Swap `"Bank"` for any other kind (the full list is in
+`src/server/World/BuildingTypes.luau`), save, and press Play. Add
+`name = "My Bank"` inside the braces to rename it.
+
 ## If something goes wrong
 
 - **The Rojo button says it can't connect:** make sure the Terminal window
@@ -137,6 +170,7 @@ Save the file, and Rojo sends it to Studio. Press Play again to try it.
 | Folder | Goes into (in Studio) | What it's for |
 | --- | --- | --- |
 | `src/server` | ServerScriptService → Server | Builds the city, cars, people, wanted level |
+| `src/server/World` | ServerScriptService → Server → World | Buildings, insides, furniture, street detail, city plan |
 | `src/client` | StarterPlayer → StarterPlayerScripts → Client | Driving controls and the on-screen display |
 | `src/shared` | ReplicatedStorage → Shared | Settings used by both |
 

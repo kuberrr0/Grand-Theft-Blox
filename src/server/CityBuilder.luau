@@ -8,6 +8,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
+local World = script.Parent.World
+local Kit = require(World.Kit)
+local Shell = require(World.Shell)
+local BuildingTypes = require(World.BuildingTypes)
+local CityLayout = require(World.CityLayout)
+local Street = require(World.StreetDetail)
+local Doors = require(World.Doors)
+local Furniture = require(World.Furniture)
+
 local CityBuilder = {}
 
 local ROAD_TOP = 0.2 -- height of the road surface
@@ -20,18 +29,8 @@ local COLORS = {
 	Curb = Color3.fromRGB(205, 203, 195),
 	Marking = Color3.fromRGB(240, 200, 60),
 	Crosswalk = Color3.fromRGB(235, 235, 235),
-	Window = Color3.fromRGB(60, 90, 120),
 }
 
-local BUILDING_STYLES = {
-	{ Color = Color3.fromRGB(196, 120, 92), Material = Enum.Material.Brick },
-	{ Color = Color3.fromRGB(230, 220, 200), Material = Enum.Material.Concrete },
-	{ Color = Color3.fromRGB(120, 160, 190), Material = Enum.Material.Glass },
-	{ Color = Color3.fromRGB(240, 180, 150), Material = Enum.Material.SmoothPlastic },
-	{ Color = Color3.fromRGB(150, 150, 160), Material = Enum.Material.Concrete },
-	{ Color = Color3.fromRGB(250, 235, 170), Material = Enum.Material.Plaster },
-	{ Color = Color3.fromRGB(120, 200, 180), Material = Enum.Material.SmoothPlastic },
-}
 
 local props = {} -- prop model -> { pivot, broken }
 local propsFolder: Folder
@@ -91,15 +90,41 @@ local function clearTemplate()
 end
 
 local function setupLighting()
-	Lighting.ClockTime = 14.5
+	Lighting.ClockTime = Config.City.ClockTime
 	Lighting.Brightness = 2.5
 	Lighting.OutdoorAmbient = Color3.fromRGB(140, 140, 150)
+	-- the light indoors, away from windows and lamps
+	Lighting.Ambient = Color3.fromRGB(95, 95, 105)
+	Lighting.EnvironmentDiffuseScale = 1
+	Lighting.EnvironmentSpecularScale = 1
 	if not Lighting:FindFirstChildOfClass("Atmosphere") then
 		local atmosphere = Instance.new("Atmosphere")
 		atmosphere.Density = 0.3
 		atmosphere.Haze = 1
 		atmosphere.Color = Color3.fromRGB(220, 200, 180)
 		atmosphere.Parent = Lighting
+	end
+	-- a soft glow on neon signs and a touch more colour
+	if not Lighting:FindFirstChild("CityBloom") then
+		local bloom = Instance.new("BloomEffect")
+		bloom.Name = "CityBloom"
+		bloom.Intensity = 0.5
+		bloom.Size = 24
+		bloom.Threshold = 1.4
+		bloom.Parent = Lighting
+	end
+	if not Lighting:FindFirstChild("CityColor") then
+		local grade = Instance.new("ColorCorrectionEffect")
+		grade.Name = "CityColor"
+		grade.Saturation = 0.08
+		grade.Contrast = 0.05
+		grade.Parent = Lighting
+	end
+	if not Lighting:FindFirstChildOfClass("SunRaysEffect") then
+		local rays = Instance.new("SunRaysEffect")
+		rays.Intensity = 0.05
+		rays.Spread = 0.6
+		rays.Parent = Lighting
 	end
 end
 
@@ -195,6 +220,38 @@ local function buildRoads(city: Folder)
 			})
 			addDashes(roads, Vector3.new(b, 0, c), true, B - 16)
 			addDashes(roads, Vector3.new(c, 0, b), false, B - 16)
+			-- white edge lines along both sides of each stretch of road
+			for _, side in { -1, 1 } do
+				makePart(roads, {
+					Name = "EdgeLine",
+					Size = Vector3.new(B - 16, 0.1, 0.5),
+					Position = Vector3.new(b, ROAD_TOP - 0.03, c + side * (R / 2 - 2)),
+					Color = COLORS.Crosswalk,
+					Material = Enum.Material.SmoothPlastic,
+					CanCollide = false,
+					CanQuery = false,
+				})
+				makePart(roads, {
+					Name = "EdgeLine",
+					Size = Vector3.new(0.5, 0.1, B - 16),
+					Position = Vector3.new(c + side * (R / 2 - 2), ROAD_TOP - 0.03, b),
+					Color = COLORS.Crosswalk,
+					Material = Enum.Material.SmoothPlastic,
+					CanCollide = false,
+					CanQuery = false,
+				})
+			end
+			-- a manhole cover in each stretch
+			local manhole = makePart(roads, {
+				Name = "Manhole",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.1, 3, 3),
+				Color = Color3.fromRGB(70, 70, 72),
+				Material = Enum.Material.DiamondPlate,
+				CanCollide = false,
+				CanQuery = false,
+			})
+			manhole.CFrame = CFrame.new(b + 20, ROAD_TOP - 0.02, c - R / 4) * CFrame.Angles(0, 0, math.rad(90))
 			addCrosswalk(roads, Vector3.new(b - B / 2 + 4, 0, c), true)
 			addCrosswalk(roads, Vector3.new(b + B / 2 - 4, 0, c), true)
 			addCrosswalk(roads, Vector3.new(c, 0, b - B / 2 + 4), false)
@@ -326,70 +383,78 @@ function CityBuilder.breakProp(model: Model, push: Vector3): boolean
 	return true
 end
 
--- Buildings -------------------------------------------------------------------
+-- Buildings -------------------------------------------------------------------------------
 
-local function buildBuilding(parent: Instance, rng: Random, center: Vector3, width: number, depth: number)
-	local height = rng:NextInteger(Config.City.MinBuildingHeight, Config.City.MaxBuildingHeight)
-	local style = BUILDING_STYLES[rng:NextInteger(1, #BUILDING_STYLES)]
-	local model = Instance.new("Model")
-	model.Name = "Building"
+local LOT = (B - 2 * SW) / 2 -- one corner lot (a quarter of a block's inside)
+local LOT_W = LOT - 6 -- building width along the street
+local LOT_D = LOT - 8 -- building depth
 
-	makePart(model, {
-		Name = "Body",
-		Size = Vector3.new(width, height, depth),
-		Position = center + Vector3.new(0, height / 2, 0),
-		Color = style.Color,
-		Material = style.Material,
-	})
+-- Where a lot is, which way it faces, and how big its building is
+local LOTS = {
+	NW = { q = Vector2.new(-1, -1), front = -1 },
+	NE = { q = Vector2.new(1, -1), front = -1 },
+	SW = { q = Vector2.new(-1, 1), front = 1 },
+	SE = { q = Vector2.new(1, 1), front = 1 },
+	N = { q = Vector2.new(0, -1), front = -1, half = true },
+	S = { q = Vector2.new(0, 1), front = 1, half = true },
+}
 
-	-- Window bands: one pair of thin parts per floor shows on all 4 sides
-	local floorHeight = 10
-	local y = 7
-	while y + 3 < height do
-		makePart(model, {
-			Name = "Windows",
-			Size = Vector3.new(width - 3, 4, depth + 0.3),
-			Position = center + Vector3.new(0, y, 0),
-			Color = COLORS.Window,
-			Material = Enum.Material.Glass,
-			Reflectance = 0.2,
-			CanCollide = false,
-			CanQuery = false,
-		})
-		makePart(model, {
-			Name = "Windows",
-			Size = Vector3.new(width + 0.3, 4, depth - 3),
-			Position = center + Vector3.new(0, y, 0),
-			Color = COLORS.Window,
-			Material = Enum.Material.Glass,
-			Reflectance = 0.2,
-			CanCollide = false,
-			CanQuery = false,
-		})
-		y += floorHeight
+local nameCounters: { [string]: number } = {}
+
+local function nextName(kind: string, spec, roadName: string?): string
+	local count = (nameCounters[kind] or 0) + 1
+	nameCounters[kind] = count
+	local names = spec.names or { spec.label }
+	if count <= #names then
+		return names[count]
+	end
+	if kind == "Apartments" and roadName then
+		return string.format("%d %s", 100 + count * 12, roadName)
+	end
+	return names[(count - 1) % #names + 1]
+end
+
+local function buildLot(block: Instance, rng: Random, center: Vector3, lot, district: string, roads)
+	local where = LOTS[lot.at]
+	if not where then
+		warn("[City] unknown lot position " .. tostring(lot.at))
+		return
+	end
+	local pos = center + Vector3.new(where.q.X * LOT / 2, ROAD_TOP, where.q.Y * LOT / 2)
+	local W, D = LOT_W, LOT_D
+	if where.half then
+		W = 2 * LOT - 6
+	end
+	local cf = CFrame.lookAt(pos, pos + Vector3.new(0, 0, where.front))
+	local roadName = if where.front < 0 then roads.northRoad else roads.southRoad
+	local lotBuilder = Kit.builder(block, cf)
+
+	if lot.kind == "Park" then
+		Street.park(lotBuilder, W, D + 4, rng)
+		return
+	elseif lot.kind == "Parking" then
+		Street.parking(lotBuilder, W, D + 4, rng)
+		return
 	end
 
-	-- Doorway on the ground floor
-	makePart(model, {
-		Name = "Door",
-		Size = Vector3.new(5, 7, depth + 0.4),
-		Position = center + Vector3.new(0, 3.5, 0),
-		Color = Color3.fromRGB(50, 40, 35),
-		Material = Enum.Material.Wood,
-		CanCollide = false,
-		CanQuery = false,
-	})
+	local spec = BuildingTypes[lot.kind]
+	if not spec then
+		warn("[City] unknown building kind " .. tostring(lot.kind))
+		return
+	end
+	local name = lot.name or nextName(lot.kind, spec, roadName)
+	if spec.size == "half" and not where.half then
+		warn("[City] " .. lot.kind .. " needs half a block (use N or S)")
+	end
 
-	-- Rooftop box
-	makePart(model, {
-		Name = "RoofUnit",
-		Size = Vector3.new(math.min(8, width / 3), 3, math.min(8, depth / 3)),
-		Position = center + Vector3.new(rng:NextNumber(-3, 3), height + 1.5, rng:NextNumber(-3, 3)),
-		Color = Color3.fromRGB(130, 130, 135),
-		Material = Enum.Material.DiamondPlate,
-	})
-
-	model.Parent = parent
+	local bW, bD, bCF = W, D, cf
+	if spec.shell then
+		-- small shop pushed to the back of the lot, with a forecourt in front
+		bW, bD = spec.shell.X, spec.shell.Y
+		bCF = cf * CFrame.new(0, 0, (D - bD) / 2)
+		lotBuilder:box(0, 0, -(LOT / 2) + (LOT - bD) / 2 - 1, LOT - 2, 0.06, LOT - bD + 2, Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+	end
+	Shell.build(block, bCF, bW, bD, spec, rng, name, district)
 end
 
 local function buildTree(parent: Instance, rng: Random, position: Vector3)
@@ -413,42 +478,66 @@ local function buildTree(parent: Instance, rng: Random, position: Vector3)
 end
 
 local function buildPlaza(parent: Instance, rng: Random, center: Vector3): SpawnLocation
+	local inner = B - 2 * SW - 10
 	makePart(parent, {
 		Name = "PlazaGrass",
-		Size = Vector3.new(B - 2 * SW - 10, 0.4, B - 2 * SW - 10),
+		Size = Vector3.new(inner, 0.4, inner),
 		Position = center + Vector3.new(0, ROAD_TOP - 0.15, 0),
 		Color = COLORS.Grass,
 		Material = Enum.Material.Grass,
 	})
-	-- Fountain
-	makePart(parent, {
-		Name = "FountainBase",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(2, 22, 22),
-		CFrame = CFrame.new(center + Vector3.new(0, ROAD_TOP + 1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(200, 200, 205),
-		Material = Enum.Material.Marble,
-	})
-	makePart(parent, {
-		Name = "FountainWater",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.4, 19, 19),
-		CFrame = CFrame.new(center + Vector3.new(0, ROAD_TOP + 2.1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(80, 160, 220),
-		Material = Enum.Material.Glass,
-		Transparency = 0.3,
-		CanCollide = false,
-	})
-	makePart(parent, {
-		Name = "FountainSpout",
-		Size = Vector3.new(2, 7, 2),
-		Position = center + Vector3.new(0, ROAD_TOP + 4.5, 0),
-		Color = Color3.fromRGB(200, 200, 205),
-		Material = Enum.Material.Marble,
-	})
-	for _, corner in { Vector3.new(1, 0, 1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, -1) } do
-		buildTree(parent, rng, center + corner * 32 + Vector3.new(0, ROAD_TOP, 0))
+	local b = Kit.builder(parent, CFrame.new(center + Vector3.new(0, ROAD_TOP + 0.05, 0)))
+	-- paving: a ring around the fountain and paths to each side
+	b:cyl(0, 0, 0, 0.1, 40, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
+	b:box(0, 0, 0, 8, 0.1, inner, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
+	b:box(0, 0, 0, inner, 0.1, 8, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
+	-- fountain
+	b:cyl(0, 0, 0, 2, 22, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
+	b:cyl(0, 2, 0, 0.3, 19, Color3.fromRGB(80, 160, 220), Enum.Material.Glass, { transparency = 0.3, collide = false })
+	b:cyl(0, 0, 0, 5, 3, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
+	b:cyl(0, 5, 0, 0.6, 8, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
+	b:cyl(0, 5.6, 0, 0.2, 7, Color3.fromRGB(80, 160, 220), Enum.Material.Glass, { transparency = 0.3, collide = false })
+	b:cyl(0, 5.6, 0, 3, 1, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
+	local spray = b:ball(0, 9, 0, 1.6, Color3.fromRGB(200, 235, 255), Enum.Material.Neon, { collide = false, transparency = 0.3 })
+	spray.Name = "FountainSpray"
+	-- palm trees, flower beds and benches around the paths
+	for _, q in { { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 } } do
+		local qx, qz = q[1], q[2]
+		Street.palm(b, qx * 30, qz * 30, rng)
+		b:box(qx * 30, 0, qz * 30, 10, 0.8, 10, Color3.fromRGB(120, 90, 60), Enum.Material.Brick)
+		for i = 1, 8 do
+			local a = math.rad(i * 45)
+			b:ball(qx * 30 + math.cos(a) * 3.6, 1.1, qz * 30 + math.sin(a) * 3.6, 1.2, Kit.pick(rng, {
+				Color3.fromRGB(240, 70, 110),
+				Color3.fromRGB(250, 200, 60),
+				Color3.fromRGB(250, 250, 250),
+				Color3.fromRGB(180, 90, 220),
+			}), Enum.Material.Plastic, { collide = false })
+		end
+		Street.bin(b, qx * 8, qz * 24)
 	end
+	for _, spot in { { 0, -16, 180 }, { 0, 16, 0 }, { -16, 0, -90 }, { 16, 0, 90 } } do
+		local x, z, r = spot[1], spot[2], spot[3]
+		-- benches either side of each path, facing the fountain
+		local c = b:at(x, 0, z, r)
+		Furniture.bench(c, -6.5, 0, 0, 6)
+		Furniture.bench(c, 6.5, 0, 0, 6)
+	end
+	-- welcome sign
+	local s = b:at(0, 0, 38, 0)
+	s:box(0, 0, 0, 30, 1.2, 3, Color3.fromRGB(235, 230, 215), Enum.Material.Limestone)
+	s:box(0, 1.2, 0.4, 28, 4.5, 1, Color3.fromRGB(235, 230, 215), Enum.Material.Limestone)
+	s:sign(0, 1.5, -0.15, 27, 4, "WELCOME TO " .. string.upper(Config.City.Name), {
+		fg = Color3.fromRGB(30, 110, 130),
+		font = Enum.Font.GothamBlack,
+		pps = 30,
+	})
+	s:sign(0, 1.5, 0.95, 27, 4, "WELCOME TO " .. string.upper(Config.City.Name), {
+		fg = Color3.fromRGB(30, 110, 130),
+		font = Enum.Font.GothamBlack,
+		pps = 30,
+		rot = 180,
+	})
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "CitySpawn"
@@ -464,9 +553,25 @@ local function buildPlaza(parent: Instance, rng: Random, center: Vector3): Spawn
 	return spawn
 end
 
-local function buildBlock(parent: Instance, rng: Random, center: Vector3, isPlaza: boolean): SpawnLocation?
+local function roadNames(i: number, j: number)
+	local ew, ns = CityLayout.EastWestRoads, CityLayout.NorthSouthRoads
+	local function name(list, k)
+		return list[(k % #list) + 1]
+	end
+	return {
+		northRoad = name(ew, j),
+		southRoad = name(ew, j + 1),
+		westRoad = name(ns, i),
+		eastRoad = name(ns, i + 1),
+	}
+end
+
+local function buildBlock(parent: Instance, rng: Random, center: Vector3, i: number, j: number): (SpawnLocation?, string)
+	local plan = CityLayout.block(n, i, j, rng)
+	local isPlaza = plan.plaza == true
 	local block = Instance.new("Model")
-	block.Name = isPlaza and "Plaza" or "Block"
+	block.Name = if isPlaza then "Plaza" else "Block_" .. (i + 1) .. "_" .. (j + 1)
+	block:SetAttribute("District", plan.district)
 	block.Parent = parent
 
 	makePart(block, {
@@ -510,24 +615,47 @@ local function buildBlock(parent: Instance, rng: Random, center: Vector3, isPlaz
 	buildHydrant(center + Vector3.new(edge, ROAD_TOP, 25))
 	buildHydrant(center + Vector3.new(-edge, ROAD_TOP, -25))
 
-	if isPlaza then
-		return buildPlaza(block, rng, center)
+	-- Benches, palms, bins, bus stops, traffic lights, street names
+	local roads = roadNames(i, j)
+	local streetInfo = table.clone(roads)
+	streetInfo.seed = i * 7 + j * 3
+	streetInfo.busStop = not isPlaza
+	local ok, err = pcall(Street.decorateBlock, Kit.builder(block, CFrame.new(center + Vector3.new(0, ROAD_TOP, 0))), B / 2, rng, streetInfo)
+	if not ok then
+		warn("[City] street detail failed: " .. tostring(err))
 	end
 
-	-- Four building lots per block
-	local inner = B - 2 * SW
-	local lot = inner / 2
-	for _, q in { Vector3.new(-1, 0, -1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, 1) } do
-		local lotCenter = center + q * (lot / 2)
-		if rng:NextNumber() < 0.15 then
-			buildTree(block, rng, lotCenter + Vector3.new(0, ROAD_TOP, 0))
-		else
-			local width = rng:NextNumber(lot * 0.6, lot - 4)
-			local depth = rng:NextNumber(lot * 0.6, lot - 4)
-			buildBuilding(block, rng, lotCenter + Vector3.new(0, ROAD_TOP, 0), width, depth)
+	if isPlaza then
+		return buildPlaza(block, rng, center), plan.district
+	end
+
+	for _, lot in plan.lots do
+		local built, problem = pcall(buildLot, block, rng, center, lot, plan.district, roads)
+		if not built then
+			warn("[City] could not build " .. tostring(lot.kind) .. ": " .. tostring(problem))
 		end
 	end
-	return nil
+	return nil, plan.district
+end
+
+-- Invisible boxes that tell the location display which district you are in
+local function addDistrictZone(folder: Folder, center: Vector3, district: string)
+	local info = CityLayout.Districts[district]
+	local zone = Instance.new("Part")
+	zone.Name = "DistrictZone"
+	zone.Anchored = true
+	zone.CanCollide = false
+	zone.CanQuery = false
+	zone.CanTouch = false
+	zone.Transparency = 1
+	zone.Size = Vector3.new(B + R, 200, B + R)
+	zone.Position = center + Vector3.new(0, 90, 0)
+	zone:SetAttribute("District", district)
+	if info then
+		zone:SetAttribute("Blurb", info.Blurb)
+		zone:SetAttribute("Color", info.Color)
+	end
+	zone.Parent = folder
 end
 
 -- Public ------------------------------------------------------------------------
@@ -547,6 +675,7 @@ function CityBuilder.build(): CityInfo
 	local rng = Random.new(Config.City.Seed)
 	local city = Instance.new("Folder")
 	city.Name = "City"
+	city:SetAttribute("CityName", Config.City.Name)
 
 	propsFolder = Instance.new("Folder")
 	propsFolder.Name = "StreetProps"
@@ -556,24 +685,30 @@ function CityBuilder.build(): CityInfo
 	pedestrianFolder.Name = "Pedestrians"
 	pedestrianFolder.Parent = city
 
+	local districtFolder = Instance.new("Folder")
+	districtFolder.Name = "Districts"
+	districtFolder.Parent = city
+
 	buildGround(city)
 	buildRoads(city)
+	-- put the ground in the world straight away so nobody falls while
+	-- the rest of the city is being built
+	city.Parent = Workspace
 
 	local blocks = Instance.new("Folder")
 	blocks.Name = "Blocks"
 	blocks.Parent = city
 
-	local middle = math.floor(n / 2)
 	local spawn: SpawnLocation? = nil
 	local walkRoutes = {}
 	for i = 0, n - 1 do
 		for j = 0, n - 1 do
 			local center = Vector3.new(blockCenter(i), 0, blockCenter(j))
-			local isPlaza = (i == middle and j == middle)
-			local s = buildBlock(blocks, rng, center, isPlaza)
+			local s, district = buildBlock(blocks, rng, center, i, j)
 			if s then
 				spawn = s
 			end
+			addDistrictZone(districtFolder, center, district)
 			-- A loop around the sidewalk of this block for people to walk
 			local e = B / 2 - SW / 2
 			local y = ROAD_TOP + 3
@@ -587,20 +722,27 @@ function CityBuilder.build(): CityInfo
 				center + Vector3.new(-e, y, e),
 				center + Vector3.new(-e, y, 0),
 			})
+			-- let the server breathe while the city is being built
+			task.wait()
 		end
 	end
 
-	-- Trees on the grass around the city
+	-- Trees and palms on the grass around the city
 	local trees = Instance.new("Folder")
 	trees.Name = "Trees"
 	trees.Parent = city
+	local treeBuilder = Kit.builder(trees, CFrame.new())
 	local limit = HALF + 110
 	local planted = 0
 	while planted < Config.City.TreeCount do
 		local pos = Vector3.new(rng:NextNumber(-limit, limit), 0, rng:NextNumber(-limit, limit))
 		-- only on the grass ring outside the outer roads
 		if math.max(math.abs(pos.X), math.abs(pos.Z)) > HALF + 8 then
-			buildTree(trees, rng, pos)
+			if rng:NextNumber() < 0.5 then
+				Street.palm(treeBuilder, pos.X, pos.Z, rng)
+			else
+				buildTree(trees, rng, pos)
+			end
 			planted += 1
 		end
 	end
@@ -618,7 +760,7 @@ function CityBuilder.build(): CityInfo
 		end
 	end
 
-	city.Parent = Workspace
+	Doors.start()
 
 	return {
 		Folder = city,

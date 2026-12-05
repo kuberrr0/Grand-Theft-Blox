@@ -6,17 +6,16 @@ local Config = {}
 Config.City = {
 	Name = "Palmhaven",
 	Seed = 2026, -- change this to get a different random skyline
-	BlocksPerSide = 3, -- 3 means a 3 x 3 grid of city blocks
+	BlocksPerSide = 5, -- 5 means a 5 x 5 grid of city blocks (the hand-made plan)
 	BlockSize = 120, -- width of one city block, in studs
 	RoadWidth = 36,
 	SidewalkWidth = 10,
-	MinBuildingHeight = 24,
-	MaxBuildingHeight = 120,
-	TreeCount = 40,
+	TreeCount = 70, -- trees and palms on the grass around the city
+	ClockTime = 14.5, -- time of day (0-24). Try 19 for sunset or 21 for night
 }
 
 Config.Car = {
-	Count = 6, -- parked cars around the city
+	Count = 12, -- parked cars around the city
 	MaxSpeed = 100, -- studs per second (about 63 mph on the speedometer)
 	ReverseSpeed = 30,
 	Acceleration = 45,
@@ -37,7 +36,7 @@ Config.Wanted = {
 }
 
 Config.Pedestrians = {
-	Count = 12,
+	Count = 30,
 	WalkSpeed = 8,
 	FleeSpeed = 22,
 	KnockdownTime = 3,
