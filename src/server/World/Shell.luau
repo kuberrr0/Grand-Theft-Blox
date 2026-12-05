@@ -70,7 +70,8 @@ local function buildDoor(b, W: number, D: number, doorX: number, dw: number, fra
 		})
 		part.CastShadow = false
 		-- metal edge on the panel (welded so it moves with it)
-		local edge = b:box(closedX + side * (half / 2 - 0.15), 0, z, 0.3, DOOR_HEIGHT - 0.1, 0.3, frame, Enum.Material.Metal, {
+		-- (slightly wider than the glass so no two faces sit in the same spot)
+		local edge = b:box(closedX + side * (half / 2 - 0.13), 0, z, 0.34, DOOR_HEIGHT - 0.12, 0.34, frame, Enum.Material.Metal, {
 			name = "DoorEdge",
 			collide = false,
 		})
@@ -83,10 +84,11 @@ local function buildDoor(b, W: number, D: number, doorX: number, dw: number, fra
 		local open = closed * CFrame.new(side * (half - 0.4), 0, 0)
 		table.insert(panels, { part = part, closed = closed, open = open })
 	end
-	-- frame around the door
-	b:box(doorX, DOOR_HEIGHT, -D / 2 + T / 2, dw + 1, 0.6, T + 0.4, frame, Enum.Material.Metal)
-	b:box(doorX - dw / 2 - 0.3, 0, -D / 2 + T / 2, 0.6, DOOR_HEIGHT, T + 0.4, frame, Enum.Material.Metal)
-	b:box(doorX + dw / 2 + 0.3, 0, -D / 2 + T / 2, 0.6, DOOR_HEIGHT, T + 0.4, frame, Enum.Material.Metal)
+	-- frame around the door. It pokes a little into the opening so its
+	-- faces never line up exactly with the wall's (that causes flicker).
+	b:box(doorX, DOOR_HEIGHT - 0.15, -D / 2 + T / 2, dw + 1.3, 0.7, T + 0.4, frame, Enum.Material.Metal)
+	b:box(doorX - dw / 2 - 0.2, 0, -D / 2 + T / 2, 0.7, DOOR_HEIGHT - 0.1, T + 0.4, frame, Enum.Material.Metal)
+	b:box(doorX + dw / 2 + 0.2, 0, -D / 2 + T / 2, 0.7, DOOR_HEIGHT - 0.1, T + 0.4, frame, Enum.Material.Metal)
 	Doors.add(b:toWorld(doorX, 4, -D / 2), panels)
 end
 
@@ -337,7 +339,7 @@ function Shell.build(parent: Instance, cf: CFrame, W: number, D: number, spec, r
 			if spec.awningStripe and i % 2 == 1 then
 				color = spec.awningStripe
 			end
-			b:box(-W / 2 + 2 + segW * (i + 0.5), 10.6, -D / 2 - 2.3, segW + 0.02, 0.25, 4.6, color, Enum.Material.Fabric, {
+			b:box(-W / 2 + 2 + segW * (i + 0.5), 10.6, -D / 2 - 2.3, segW, 0.25, 4.6, color, Enum.Material.Fabric, {
 				tilt = -18,
 				collide = false,
 			})

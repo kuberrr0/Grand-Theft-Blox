@@ -75,7 +75,7 @@ function Street.busStop(b, x, z, rot, roadName: string)
 	end
 	c:box(0, 8, 0, 9.6, 0.3, 3.4, Kit.DarkMetal, Metal)
 	c:box(0, 0.4, 1.3, 8.6, 7.4, 0.1, Kit.Glass, Enum.Material.Glass, { transparency = 0.6 })
-	c:sign(-2, 1.5, 1.2, 3.2, 5, "PALMHAVEN\nSUMMER\nFEST", { bg = Color3.fromRGB(240, 120, 60), fg = Kit.White, glow = true, font = Enum.Font.Bangers })
+	c:sign(-2, 1.5, 1.05, 3.2, 5, "PALMHAVEN\nSUMMER\nFEST", { bg = Color3.fromRGB(240, 120, 60), fg = Kit.White, glow = true, font = Enum.Font.Bangers })
 	F.bench(c, 1.8, 0.2, 0, 4.4, Kit.LightWood)
 	c:box(4.8, 0, -1.2, 0.25, 9, 0.25, Kit.Metal, Metal)
 	c:sign(4.8, 8, -1.4, 1.8, 1.4, "BUS", { bg = Color3.fromRGB(40, 90, 180), fg = Kit.White, font = Enum.Font.GothamBlack })
@@ -108,11 +108,15 @@ function Street.signalPole(b, x, z, sx: number, sz: number, nsName: string, ewNa
 	-- a head on the pole for the east-west road
 	signalHead(b, x - sx * 0.8, 5, z + sz * 0.8, facing(-sx, 0), "EW")
 	-- street name blades
+	-- two blades back to back, each pushed out a little so the writing on
+	-- one never sits on the back of the other (that flickers)
 	for _, r in { 90, -90 } do
-		b:sign(x, 14.2, z, 7, 1, nsName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
+		local off = if r == 90 then -0.08 else 0.08
+		b:sign(x + off, 14.2, z, 7, 1, nsName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
 	end
 	for _, r in { 0, 180 } do
-		b:sign(x, 15.4, z, 7, 1, ewName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
+		local off = if r == 0 then -0.08 else 0.08
+		b:sign(x, 15.4, z + off, 7, 1, ewName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
 	end
 	-- walk button
 	b:box(x - sx * 0.4, 3.6, z, 0.4, 0.8, 0.5, Color3.fromRGB(240, 200, 40), Plastic, { collide = false })
