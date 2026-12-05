@@ -489,8 +489,8 @@ local function buildPlaza(parent: Instance, rng: Random, center: Vector3): Spawn
 	local b = Kit.builder(parent, CFrame.new(center + Vector3.new(0, ROAD_TOP + 0.05, 0)))
 	-- paving: a ring around the fountain and paths to each side
 	b:cyl(0, 0, 0, 0.1, 40, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
-	b:box(0, 0, 0, 8, 0.1, inner, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
-	b:box(0, 0, 0, inner, 0.1, 8, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
+	b:box(0, 0, 0, 8, 0.08, inner, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
+	b:box(0, 0, 0, inner, 0.06, 8, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
 	-- fountain
 	b:cyl(0, 0, 0, 2, 22, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
 	b:cyl(0, 2, 0, 0.3, 19, Color3.fromRGB(80, 160, 220), Enum.Material.Glass, { transparency = 0.3, collide = false })

@@ -352,9 +352,10 @@ function Builder.wall(
 		end
 		local part
 		if isGlass then
-			local gx, gz = 0.3, l
+			-- a hair shorter than the hole so its ends don't sit on the wall's faces
+			local gx, gz = 0.3, l - 0.04
 			if alongX then
-				gx, gz = l, 0.3
+				gx, gz = l - 0.04, 0.3
 			end
 			part = self:box(px, y0, pz, gx, y1 - y0, gz, glassColor or Kit.Glass, Enum.Material.Glass, {
 				transparency = 0.55,
@@ -362,9 +363,9 @@ function Builder.wall(
 				name = "Window",
 			})
 			-- frame along the bottom and top of the pane
-			local fx, fz = thick + 0.1, l
+			local fx, fz = thick + 0.1, l - 0.02
 			if alongX then
-				fx, fz = l, thick + 0.1
+				fx, fz = l - 0.02, thick + 0.1
 			end
 			self:box(px, y0 - 0.25, pz, fx, 0.3, fz, Kit.DarkMetal, Enum.Material.Metal, { collide = false })
 			self:box(px, y1 - 0.05, pz, fx, 0.3, fz, Kit.DarkMetal, Enum.Material.Metal, { collide = false })
