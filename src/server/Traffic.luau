@@ -293,6 +293,13 @@ local function update(dr: Driver, dt: number, now: number, t: number)
 		remove(dr)
 		return
 	end
+	-- shot up and burnt out (see Combat/VehicleDamage)
+	if v.model:GetAttribute("Wrecked") then
+		drivers[v.model] = nil
+		v.onTaken = nil
+		task.delay(3, spawnOne, true)
+		return
+	end
 	local pos = flat(cf.Position)
 	local look = flat(cf.LookVector)
 	if look.Magnitude < 0.1 then

@@ -59,9 +59,41 @@ Studio for you, live, while Studio is open.
   **E** next to a traffic car to pull the driver out and take it (that
   earns a wanted star).
 - **People walking around** the sidewalks.
-- **Wanted stars.** Knock over people, smash street lamps and hydrants,
-  steal cars from traffic or ram other cars, and stars appear in the top-right corner (up to 5). Stay out of
-  trouble for about 15 seconds and they slowly go away.
+- **Weapons.** Ten of them: fists, a bat and a knife; the Hammer P9
+  pistol, Bull .44 revolver, Wasp SMG, Breacher 12 shotgun, Vanta AR
+  rifle and the scoped Longbow .308; and frag grenades. Buy them at the
+  gun store (**W** on the map; press **E** at the counter), or find them
+  glowing in the parks. You start with $2,500.
+  - **1-9, 0** pick a weapon, **Q** next weapon, **X** put it away
+  - **Left click** shoot / swing / throw (hold for automatic guns)
+  - **Right click** aim: the camera goes over your shoulder and zooms in,
+    shots get steadier (the sniper rifle uses its scope)
+  - **R** reload, **G** throw a grenade without switching
+  - In a car: hold **right click** and aim at the mouse pointer to shoot
+    out of the window.
+  - Firing at the gun store's shooting range is legal.
+- **Health and armor.** Bars next to the minimap. Health creeps back up to
+  half on its own; first aid kits on street corners and the hospital front
+  desk ($100) do the rest. Body armor (gun store, or vests in car parks)
+  soaks up damage first. Cars can be shot up: they smoke, burn, then
+  explode.
+- **Dying and getting arrested.** Die and you wake up at the hospital
+  (it takes a bill out of your cash). Get cuffed and you're let out at the
+  police station with a fine.
+- **Wanted stars and the police.** Crimes give stars (up to 5): shooting
+  where people can see, hurting or killing people, attacking officers,
+  stealing cars, hitting people with a car. The police come after you:
+  - 1-2 stars: officers on foot (and patrol cars from 2 stars) try to
+    arrest you. Stand still next to one and a bar fills; when it's full
+    you're arrested. They only shoot if you have a gun out or hurt one.
+  - 3 stars: they shoot on sight.
+  - 4 stars: officers in body armor with SMGs, roadblocks ahead of you
+    when you drive, and a helicopter with a searchlight.
+  - 5 stars: rifles, more cars, and a marksman in the helicopter.
+  - Police show as flashing dots on the minimap. To lose them, get out of
+    sight of every officer, car and the helicopter (go indoors to hide
+    from it): the stars blink grey and a green bar fills under them. When
+    it's full you're in the clear.
 
 > The city only appears **after you press Play**. In edit mode you'll still
 > see an empty baseplate. That's normal.
@@ -173,9 +205,11 @@ version. Run `git checkout main` to go back when you're done.
 Open `src/shared/Config.luau` in any text editor (TextEdit works; use
 **Format → Make Plain Text**). You can change things like how many parked
 cars, traffic cars and people there are, how fast traffic drives, how
-fast and grippy every car is, or how much trouble earns a star. Each
-kind of vehicle's own speed, size and handling is in
-`src/shared/VehicleTypes.luau`.
+fast and grippy every car is, how much trouble earns a star, how tough
+the police are at each star level, your starting cash, and hospital
+bills. Each kind of vehicle's own speed, size and handling is in
+`src/shared/VehicleTypes.luau`. Each weapon's price, damage, magazine
+and sound is in `src/shared/Weapons.luau`.
 Save the file, and Rojo sends it to Studio. Press Play again to try it.
 
 ## Changing what's on each street
@@ -200,8 +234,11 @@ listing the four buildings on its corners, for example
 | Folder | Goes into (in Studio) | What it's for |
 | --- | --- | --- |
 | `src/server` | ServerScriptService → Server | Builds the city, vehicles, AI traffic, people, wanted level |
+| `src/server/Combat` | ServerScriptService → Server → Combat | Weapons, shooting, damage, health, cash, shops, pickups |
+| `src/server/Police` | ServerScriptService → Server → Police | Officers, patrol cars, roadblocks, helicopter, dispatch |
 | `src/server/World` | ServerScriptService → Server → World | Buildings, insides, furniture, street detail, city plan |
-| `src/client` | StarterPlayer → StarterPlayerScripts → Client | Driving, dashboard, minimap and map, car animations, lights |
-| `src/shared` | ReplicatedStorage → Shared | Settings, vehicle kinds and handling, street grid, traffic light timing |
+| `src/client` | StarterPlayer → StarterPlayerScripts → Client | Driving, dashboard, minimap and map, car animations, lights, aiming and shooting, health/cash display, gun store menu |
+| `src/character` | StarterPlayer → StarterCharacterScripts | Switches off Roblox's automatic full healing |
+| `src/shared` | ReplicatedStorage → Shared | Settings, vehicle kinds and handling, weapons, street grid, traffic light timing |
 
 `default.project.json` tells Rojo which folder goes where.

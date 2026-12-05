@@ -1,5 +1,6 @@
 -- Starts everything when the game runs: builds the city, then adds
--- people, parked cars, AI traffic and the wanted system.
+-- people, parked cars, AI traffic, weapons and health, the wanted system
+-- and the police.
 
 local Players = game:GetService("Players")
 local PhysicsService = game:GetService("PhysicsService")
@@ -11,6 +12,14 @@ local Pedestrians = require(Server.Pedestrians)
 local Vehicles = require(Server.Vehicles)
 local Traffic = require(Server.Traffic)
 local MapData = require(Server.MapData)
+local Places = require(Server.Combat.Places)
+local Damage = require(Server.Combat.Damage)
+local Loadout = require(Server.Combat.Loadout)
+local Health = require(Server.Combat.Health)
+local Guns = require(Server.Combat.Guns)
+local Shops = require(Server.Combat.Shops)
+local Pickups = require(Server.Combat.Pickups)
+local Dispatch = require(Server.Police.Dispatch)
 
 -- Collision rules: cars drive "through" people and street props so the
 -- game can knock them over itself instead of the car just stopping dead.
@@ -37,8 +46,24 @@ for _, player in Players:GetPlayers() do
 end
 
 Wanted.start()
+Places.start(city)
+Damage.start()
+Loadout.start()
+Health.start()
+Guns.start(city)
+Shops.start()
+Pickups.start(city)
 Pedestrians.start(city)
 Vehicles.start(city)
 Traffic.start(city)
+Dispatch.start(city)
+
+-- people who go down sometimes drop a little cash
+local dropRng = Random.new()
+Pedestrians.onDeath(function(_model, position)
+	if dropRng:NextNumber() < 0.7 then
+		Pickups.drop("Cash", position, dropRng:NextInteger(10, 70))
+	end
+end)
 
 print("[Grand Theft Blox] City ready")
