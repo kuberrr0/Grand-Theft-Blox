@@ -29,18 +29,38 @@ Studio for you, live, while Studio is open.
     a police station (front desk, holding cells), a fire station with a
     fire truck.
   - **Homes:** apartment lobbies with mailboxes and elevators.
-- **Street life.** Palm trees, benches, bins, bus stops, newspaper boxes,
-  street-name signs and working traffic lights on every corner, plus
-  small parks and car parks.
-- **Where am I?** The bottom-left corner shows which district you're in,
-  and walking into a building shows its name.
-- **Cars you can drive.** Walk up to any parked car and press **E**.
-  - **W / S**: gas and brake (hold S to reverse)
+- **Street life.** Palm trees, benches, bins, bus stops, newspaper boxes
+  and street-name signs, plus small parks and car parks.
+- **Real traffic lights.** Every crossing has lights on mast arms over the
+  lanes, walk / don't walk signs and white stop lines. Each crossing runs
+  its own cycle (green, yellow, a moment of all-red, then the other road's
+  turn), and neighbouring crossings are timed as a "green wave", so the
+  lights never all change at once.
+- **Where am I?** A north-up minimap in the bottom-left corner zooms
+  out as you drive faster. Press **M** for the full city
+  map: click anywhere to set a waypoint and a purple route shows the way
+  (right-click clears it). Your district shows above the minimap, and
+  walking into a building shows its name.
+- **Eight kinds of vehicle**, each with its own size, look and handling:
+  Pip Compact, Meridian Sedan, Palmhaven Cab, Vireo GT (sports car),
+  Thunderhead (muscle car), Summit XL (SUV), Ranchhand (pickup) and
+  Courier Van. They have automatic gearboxes, steering that tightens up at
+  speed, tyres that can lose grip, body roll, spinning and steering wheels,
+  brake and reversing lights, and headlights at night.
+  - Walk up to any parked car and press **E** to get in.
+  - **W / S**: gas, and brake (hold S to reverse)
   - **A / D**: steer
-  - **F** or **Space**: get out
+  - **Space**: handbrake (pull it in a corner to slide)
+  - **F**: get out
+- **AI traffic.** Cars drive themselves around the city in the right-hand
+  lanes. They stop at red lights, stop on yellow if they safely can, wait
+  for oncoming cars before turning left, keep their distance and stop for
+  people in the road. Hit one hard and the driver loses control. Press
+  **E** next to a traffic car to pull the driver out and take it (that
+  earns a wanted star).
 - **People walking around** the sidewalks.
-- **Wanted stars.** Knock over people or smash street lamps and hydrants
-  with a car and stars appear in the top-right corner (up to 5). Stay out of
+- **Wanted stars.** Knock over people, smash street lamps and hydrants,
+  steal cars from traffic or ram other cars, and stars appear in the top-right corner (up to 5). Stay out of
   trouble for about 15 seconds and they slowly go away.
 
 > The city only appears **after you press Play**. In edit mode you'll still
@@ -115,7 +135,7 @@ You only do this once. It takes about 10 minutes.
    **ReplicatedStorage → Shared**.
 
 4. **Press Play** (or F5). The city builds itself (give it a few seconds) and you spawn in the plaza.
-   A pink car is parked right next to you.
+   A pink sports car is parked right next to you.
 
 5. When you're done, stop the test, then in Terminal press **Ctrl + C** to
    stop Rojo.
@@ -126,14 +146,21 @@ When Claude makes changes, they arrive as a **pull request** on GitHub.
 
 1. On GitHub, open the pull request and click **Merge pull request**
    (or ask Claude to explain what's in it first).
-2. In GitHub Desktop, make sure **Current Branch** says `main`, then click
-   **Fetch origin**, then **Pull origin**.
+2. In Terminal, run:
+
+   ```
+   cd ~/Documents/GitHub/Grand-Theft-Blox
+   git checkout main
+   git pull origin main
+   ```
+
 3. If Rojo is running and connected, Studio updates by itself. Press Play
    to try the new version.
 
-Want to try a change **before** merging it? In GitHub Desktop click
-**Current Branch** and pick the pull request's branch (it starts with
-`claude/`). Studio updates to that version. Switch back to `main` when done.
+Want to try a change **before** merging it? In Terminal run
+`git fetch origin` and then `git checkout <branch name>` with the pull
+request's branch (it starts with `claude/`). Studio updates to that
+version. Run `git checkout main` to go back when you're done.
 
 ## Saving and publishing your game
 
@@ -144,8 +171,11 @@ Want to try a change **before** merging it? In GitHub Desktop click
 ## Changing simple settings
 
 Open `src/shared/Config.luau` in any text editor (TextEdit works; use
-**Format → Make Plain Text**). You can change things like how many cars
-and people there are, how fast cars go, or how much trouble earns a star.
+**Format → Make Plain Text**). You can change things like how many parked
+cars, traffic cars and people there are, how fast traffic drives, how
+fast and grippy every car is, or how much trouble earns a star. Each
+kind of vehicle's own speed, size and handling is in
+`src/shared/VehicleTypes.luau`.
 Save the file, and Rojo sends it to Studio. Press Play again to try it.
 
 ## Changing what's on each street
@@ -169,9 +199,9 @@ listing the four buildings on its corners, for example
 
 | Folder | Goes into (in Studio) | What it's for |
 | --- | --- | --- |
-| `src/server` | ServerScriptService → Server | Builds the city, cars, people, wanted level |
+| `src/server` | ServerScriptService → Server | Builds the city, vehicles, AI traffic, people, wanted level |
 | `src/server/World` | ServerScriptService → Server → World | Buildings, insides, furniture, street detail, city plan |
-| `src/client` | StarterPlayer → StarterPlayerScripts → Client | Driving controls and the on-screen display |
-| `src/shared` | ReplicatedStorage → Shared | Settings used by both |
+| `src/client` | StarterPlayer → StarterPlayerScripts → Client | Driving, dashboard, minimap and map, car animations, lights |
+| `src/shared` | ReplicatedStorage → Shared | Settings, vehicle kinds and handling, street grid, traffic light timing |
 
 `default.project.json` tells Rojo which folder goes where.

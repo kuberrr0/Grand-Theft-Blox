@@ -1,10 +1,13 @@
 -- Little moving touches that only need to happen on your own screen:
--- traffic lights changing, the nightclub dance floor and disco ball,
+-- traffic lights changing (each crossing on its own timing), the nightclub dance floor and disco ball,
 -- and the coloured club lights. Every player sees the same timing.
 
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local TrafficSignals = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TrafficSignals"))
 
 local PARTY = {
 	Color3.fromRGB(255, 40, 150),
@@ -24,44 +27,83 @@ local LAMP_OFF = {
 	Y = Color3.fromRGB(70, 55, 10),
 	G = Color3.fromRGB(10, 60, 25),
 }
-
--- One full traffic light cycle, in seconds
-local CYCLE = 24
-
-local function signalFor(axis: string, t: number): string
-	local s = t % CYCLE
-	if axis == "EW" then
-		s = (s + CYCLE / 2) % CYCLE
-	end
-	if s < 10 then
-		return "G"
-	elseif s < 12 then
-		return "Y"
-	end
-	return "R"
-end
+local WALK_ON = {
+	Stop = Color3.fromRGB(255, 110, 30),
+	Walk = Color3.fromRGB(235, 245, 255),
+}
+local WALK_OFF = Color3.fromRGB(40, 40, 40)
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
 end
 
--- Traffic lights: only touch a lamp when its state changes
-local lastSignal: { [string]: string } = {}
-local lastCount = 0
-local function updateTraffic(t: number)
-	local states = { NS = signalFor("NS", t), EW = signalFor("EW", t) }
-	local lamps = CollectionService:GetTagged("TrafficLamp")
-	if states.NS == lastSignal.NS and states.EW == lastSignal.EW and #lamps == lastCount then
-		return
+-- Traffic lights: every crossing has its own timing (see
+-- Shared/TrafficSignals). Only touch a lamp when its colour changes.
+local lampShown: { [BasePart]: Color3 } = setmetatable({}, { __mode = "k" }) :: any
+
+-- what each lamp is, read once (reading attributes every tick is slow)
+type LampInfo = { axis: string, signal: string, ix: number, iz: number }
+local lampInfo: { [BasePart]: LampInfo | false } = setmetatable({}, { __mode = "k" }) :: any
+
+local function infoFor(lamp: BasePart): LampInfo?
+	local info = lampInfo[lamp]
+	if info == nil then
+		local axis, signal = lamp:GetAttribute("Axis"), lamp:GetAttribute("Signal")
+		local ix, iz = lamp:GetAttribute("IX"), lamp:GetAttribute("IZ")
+		if axis and signal and ix and iz then
+			info = { axis = axis, signal = signal, ix = ix, iz = iz }
+		else
+			info = false
+		end
+		lampInfo[lamp] = info
 	end
-	lastSignal = states
-	lastCount = #lamps
-	for _, lamp in lamps do
-		local axis = lamp:GetAttribute("Axis")
-		local signal = lamp:GetAttribute("Signal")
-		if axis and signal then
-			local on = states[axis] == signal
-			lamp.Color = if on then LAMP_ON[signal] else LAMP_OFF[signal]
+	return info or nil
+end
+
+local function setLamp(lamp: BasePart, color: Color3)
+	if lampShown[lamp] ~= color then
+		lampShown[lamp] = color
+		lamp.Color = color
+	end
+end
+
+local function updateTraffic(t: number)
+	local cache: { [string]: string } = {}
+	local function stateFor(ix: number, iz: number, axis: string): string
+		local key = ix .. "," .. iz .. axis
+		local signal = cache[key]
+		if not signal then
+			signal = TrafficSignals.state(ix, iz, axis, t)
+			cache[key] = signal
+		end
+		return signal :: string
+	end
+	for _, lamp in CollectionService:GetTagged("TrafficLamp") do
+		local info = infoFor(lamp)
+		if info then
+			local on = stateFor(info.ix, info.iz, info.axis) == info.signal
+			setLamp(lamp, if on then LAMP_ON[info.signal] else LAMP_OFF[info.signal])
+		end
+	end
+	local flashOn = (t % 1) < 0.5
+	local walkCache: { [string]: string } = {}
+	for _, lamp in CollectionService:GetTagged("WalkLamp") do
+		local info = infoFor(lamp)
+		if info then
+			local signal = info.signal
+			local key = info.ix .. "," .. info.iz .. info.axis
+			local walk = walkCache[key]
+			if not walk then
+				walk = TrafficSignals.walk(info.ix, info.iz, info.axis, t)
+				walkCache[key] = walk
+			end
+			local on
+			if signal == "Walk" then
+				on = walk == "Walk"
+			else
+				on = walk == "Stop" or (walk == "Flash" and flashOn)
+			end
+			setLamp(lamp, if on then WALK_ON[signal] else WALK_OFF)
 		end
 	end
 end

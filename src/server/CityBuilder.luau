@@ -7,6 +7,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local CityGrid = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CityGrid"))
 
 local World = script.Parent.World
 local Kit = require(World.Kit)
@@ -279,6 +280,39 @@ local function buildRoads(city: Folder)
 	end
 end
 
+-- White stop lines where each lane of traffic waits for the lights. Traffic
+-- keeps right, so the line covers the right-hand half of each approach.
+local function buildStopLines(city: Folder)
+	local lines = Instance.new("Folder")
+	lines.Name = "StopLines"
+	lines.Parent = city
+	for a = 0, n do
+		for b = 0, n do
+			local node = Vector3.new(roadCenter(a), 0, roadCenter(b))
+			for dir = 1, 4 do
+				local d = CityGrid.Dirs[dir]
+				local step = CityGrid.Steps[dir]
+				-- only where a road actually arrives from that side
+				if CityGrid.inRange(a - step[1], b - step[2]) then
+					local right = CityGrid.right(d)
+					local c = node - d * CityGrid.StopLine + right * (R / 4)
+					local across = R / 2 - 2.5
+					makePart(lines, {
+						Name = "StopLine",
+						Size = if d.X ~= 0 then Vector3.new(1.4, 0.1, across) else Vector3.new(across, 0.1, 1.4),
+						-- a hair higher than the other paint so nothing flickers
+						Position = Vector3.new(c.X, ROAD_TOP - 0.025, c.Z),
+						Color = COLORS.Crosswalk,
+						Material = Enum.Material.SmoothPlastic,
+						CanCollide = false,
+						CanQuery = false,
+					})
+				end
+			end
+		end
+	end
+end
+
 -- Street props (break when a car hits them) ----------------------------------
 
 local function registerProp(model: Model)
@@ -426,6 +460,17 @@ local LOTS = {
 
 local nameCounters: { [string]: number } = {}
 
+-- Everything the minimap needs to draw: one entry per building, park or
+-- car park (centre, size along X and Z, kind and name)
+type Footprint = { x: number, z: number, w: number, d: number, kind: string, name: string }
+local footprints: { Footprint } = {}
+
+local function addFootprint(cf: CFrame, w: number, d: number, kind: string, name: string)
+	-- lots only ever face north or south, so width is always along X
+	local p = cf.Position
+	table.insert(footprints, { x = p.X, z = p.Z, w = w, d = d, kind = kind, name = name })
+end
+
 local function nextName(kind: string, spec, roadName: string?): string
 	local count = (nameCounters[kind] or 0) + 1
 	nameCounters[kind] = count
@@ -453,9 +498,11 @@ local function buildLot(block: Instance, rng: Random, center: Vector3, lot, dist
 
 	if lot.kind == "Park" then
 		Street.park(lotBuilder, lotW - 6, LOT - 6, rng)
+		addFootprint(cf, lotW - 6, LOT - 6, "Park", "Park")
 		return
 	elseif lot.kind == "Parking" then
 		Street.parking(lotBuilder, lotW - 6, LOT - 6, rng)
+		addFootprint(cf, lotW - 6, LOT - 6, "Parking", "Parking")
 		return
 	end
 
@@ -482,11 +529,13 @@ local function buildLot(block: Instance, rng: Random, center: Vector3, lot, dist
 		lotBuilder:box(0, 0, -LOT / 2 + yard / 2, lotW - 2, 0.06, yard + 2, Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
 		local bCF = cf * CFrame.new(0, 0, LOT / 2 - SETBACK - bD / 2)
 		Shell.build(block, bCF, bW, bD, spec, rng, name, district)
+		addFootprint(bCF, bW, bD, lot.kind, name)
 		return
 	end
 	-- the front lines up with the street; the space behind is a service alley
 	local bCF = cf * CFrame.new(0, 0, -LOT / 2 + SETBACK + bD / 2)
 	Shell.build(block, bCF, bW, bD, spec, rng, name, district)
+	addFootprint(bCF, bW, bD, lot.kind, name)
 	local backZ = -LOT / 2 + SETBACK + bD
 	if LOT - SETBACK - bD > 6 then
 		local alley = Kit.builder(block, cf)
@@ -669,6 +718,8 @@ local function buildBlock(parent: Instance, rng: Random, center: Vector3, i: num
 	local roads = roadNames(i, j)
 	local streetInfo = table.clone(roads)
 	streetInfo.seed = i * 7 + j * 3
+	streetInfo.i = i
+	streetInfo.j = j
 	streetInfo.busStop = not isPlaza
 	local ok, err = pcall(Street.decorateBlock, Kit.builder(block, CFrame.new(center + Vector3.new(0, ROAD_TOP, 0))), B / 2, rng, streetInfo)
 	if not ok then
@@ -676,6 +727,8 @@ local function buildBlock(parent: Instance, rng: Random, center: Vector3, i: num
 	end
 
 	if isPlaza then
+		local inner = B - 2 * SW - 10
+		addFootprint(CFrame.new(center), inner, inner, "Plaza", "Central Plaza")
 		return buildPlaza(block, rng, center), plan.district
 	end
 
@@ -712,6 +765,8 @@ end
 
 export type CityInfo = {
 	Folder: Folder,
+	Footprints: { Footprint },
+	Blocks: { { x: number, z: number, district: string } },
 	Spawn: SpawnLocation,
 	CarSpots: { CFrame },
 	WalkRoutes: { { Vector3 } },
@@ -741,6 +796,7 @@ function CityBuilder.build(): CityInfo
 
 	buildGround(city)
 	buildRoads(city)
+	buildStopLines(city)
 	-- put the ground in the world straight away so nobody falls while
 	-- the rest of the city is being built
 	city.Parent = Workspace
@@ -751,6 +807,7 @@ function CityBuilder.build(): CityInfo
 
 	local spawn: SpawnLocation? = nil
 	local walkRoutes = {}
+	local blockList = {}
 	for i = 0, n - 1 do
 		for j = 0, n - 1 do
 			local center = Vector3.new(blockCenter(i), 0, blockCenter(j))
@@ -759,6 +816,7 @@ function CityBuilder.build(): CityInfo
 				spawn = s
 			end
 			addDistrictZone(districtFolder, center, district)
+			table.insert(blockList, { x = center.X, z = center.Z, district = district })
 			-- A loop around the sidewalk of this block for people to walk
 			local e = B / 2 - SW / 2
 			local y = ROAD_TOP + 3
@@ -817,6 +875,8 @@ function CityBuilder.build(): CityInfo
 
 	return {
 		Folder = city,
+		Footprints = footprints,
+		Blocks = blockList,
 		Spawn = spawn :: SpawnLocation,
 		CarSpots = carSpots,
 		WalkRoutes = walkRoutes,

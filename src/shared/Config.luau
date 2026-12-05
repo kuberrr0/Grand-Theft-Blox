@@ -15,13 +15,17 @@ Config.City = {
 }
 
 Config.Car = {
-	Count = 12, -- parked cars around the city
-	MaxSpeed = 100, -- studs per second (about 63 mph on the speedometer)
-	ReverseSpeed = 30,
-	Acceleration = 45,
-	BrakeForce = 110,
-	Coast = 18, -- how fast the car slows down with no pedal pressed
-	TurnSpeed = 1.9,
+	Count = 12, -- parked cars around the city you can just get into (one of every kind, then repeats)
+	-- Each kind of vehicle has its own speed, grip and handling in
+	-- Shared/VehicleTypes. These two scale all of them at once:
+	SpeedScale = 1, -- 1.2 = every car 20% faster
+	GripScale = 1, -- lower = slidier, higher = more grip
+}
+
+Config.Traffic = {
+	Count = 22, -- AI cars driving around the city
+	CruiseSpeed = 40, -- studs per second (about 30 mph); each driver varies a little
+	CarjackHeat = 22, -- heat for pulling someone out of their car (one star)
 }
 
 Config.Wanted = {
@@ -33,6 +37,8 @@ Config.Wanted = {
 	CalmDownDelay = 15, -- seconds without trouble before stars start dropping
 	CoolRate = 8, -- heat lost per second while calming down
 	HitSpeed = 15, -- the car must be going at least this fast to cause trouble
+	CrashSpeed = 35, -- smashing into another car this hard (studs/s) counts as reckless driving
+	CrashHeat = 6,
 }
 
 Config.Pedestrians = {

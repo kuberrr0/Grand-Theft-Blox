@@ -82,44 +82,98 @@ function Street.busStop(b, x, z, rot, roadName: string)
 	c:sign(0, 8.3, -1.75, 9, 0.9, roadName, { bg = Kit.DarkMetal, fg = Kit.White })
 end
 
--- A traffic light head; colours are switched by the Ambience script
-local function signalHead(b, x, y, z, rot, axis: string)
+-- A traffic light head; colours are switched by the Ambience script.
+-- The lamps face -Z of the builder (turned by rot). (ix, iz) is the
+-- crossing it belongs to and axis the traffic it controls.
+local LAMP_OFF = { R = Color3.fromRGB(70, 10, 10), Y = Color3.fromRGB(70, 55, 10), G = Color3.fromRGB(10, 60, 25) }
+
+local function signalHead(b, x, y, z, rot, axis: string, ix: number, iz: number)
 	local c = b:at(x, y, z, rot)
+	-- black backplate with a thin reflective yellow border, like real ones
+	c:box(0, -0.3, 0.6, 2.2, 4.6, 0.08, Color3.fromRGB(235, 190, 40), Plastic, { collide = false })
+	c:box(0, -0.2, 0.52, 2, 4.4, 0.08, Color3.fromRGB(20, 20, 20), Metal, { collide = false })
 	c:box(0, 0, 0, 1.4, 4, 1, Color3.fromRGB(30, 30, 30), Metal, { collide = false })
 	for i, signal in { "R", "Y", "G" } do
 		local ly = 3.1 - (i - 1) * 1.2
-		c:box(0, ly + 0.45, -0.55, 1.1, 0.12, 0.5, Color3.fromRGB(20, 20, 20), Metal, { collide = false })
-		local lampColor = ({ R = Color3.fromRGB(70, 10, 10), Y = Color3.fromRGB(70, 55, 10), G = Color3.fromRGB(10, 60, 25) })[signal]
-		local lamp = c:box(0, ly - 0.4, -0.52, 0.8, 0.8, 0.08, lampColor, Neon, { collide = false })
+		-- visor over each lamp
+		c:box(0, ly + 0.45, -0.75, 1.1, 0.12, 0.5, Color3.fromRGB(20, 20, 20), Metal, { collide = false })
+		local lamp = c:box(0, ly - 0.4, -0.52, 0.8, 0.8, 0.08, LAMP_OFF[signal], Neon, { collide = false })
 		lamp:SetAttribute("Axis", axis)
 		lamp:SetAttribute("Signal", signal)
+		lamp:SetAttribute("IX", ix)
+		lamp:SetAttribute("IZ", iz)
 		CollectionService:AddTag(lamp, "TrafficLamp")
 	end
 end
 
--- Corner pole with traffic lights for both roads and the two street names.
--- sx, sz: which corner of the block (+1 / -1).
-function Street.signalPole(b, x, z, sx: number, sz: number, nsName: string, ewName: string)
-	b:cyl(x, 0, z, 0.4, 1.2, Kit.DarkMetal, Metal)
-	b:cyl(x, 0, z, 20, 0.8, Kit.DarkMetal, Metal)
-	-- arm out over the north-south road, with the light above the lanes
-	b:box(x + sx * 8, 18.6, z, 16, 0.5, 0.5, Kit.DarkMetal, Metal, { collide = false })
-	signalHead(b, x + sx * 14, 14.4, z, facing(0, -sz), "NS")
-	-- a head on the pole for the east-west road
-	signalHead(b, x - sx * 0.8, 5, z + sz * 0.8, facing(-sx, 0), "EW")
-	-- street name blades
-	-- two blades back to back, each pushed out a little so the writing on
-	-- one never sits on the back of the other (that flickers)
-	for _, r in { 90, -90 } do
-		local off = if r == 90 then -0.08 else 0.08
-		b:sign(x + off, 20.2, z, 8, 1.3, nsName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
+-- A walk / don't walk box for people crossing alongside axis traffic
+local function walkHead(b, x, y, z, rot, axis: string, ix: number, iz: number)
+	local c = b:at(x, y, z, rot)
+	c:box(0, 0, 0, 1.3, 2.4, 0.8, Color3.fromRGB(30, 30, 30), Metal, { collide = false })
+	for i, signal in { "Stop", "Walk" } do
+		local ly = 1.25 - (i - 1) * 1.1
+		local lamp = c:box(0, ly, -0.42, 0.9, 0.9, 0.06, Color3.fromRGB(40, 40, 40), Neon, { collide = false })
+		lamp:SetAttribute("Axis", axis)
+		lamp:SetAttribute("Signal", signal)
+		lamp:SetAttribute("IX", ix)
+		lamp:SetAttribute("IZ", iz)
+		CollectionService:AddTag(lamp, "WalkLamp")
 	end
-	for _, r in { 0, 180 } do
-		local off = if r == 0 then -0.08 else 0.08
-		b:sign(x, 21.7, z + off, 8, 1.3, ewName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
+end
+
+-- Corner pole with a mast arm reaching over the lanes it controls.
+-- Traffic keeps right, so each corner of a block looks after the traffic
+-- whose near-right corner it is:
+--   south-east corner: southbound traffic (arm over the north-south road)
+--   north-west corner: northbound traffic (arm over the north-south road)
+--   north-east corner: eastbound traffic (arm over the east-west road)
+--   south-west corner: westbound traffic (arm over the east-west road)
+-- sx, sz: which corner of the block (+1 / -1). half: half the block width.
+-- (ix, iz): the crossing at this corner. crossName: the road being crossed.
+function Street.signalPole(b, half: number, sx: number, sz: number, ix: number, iz: number, crossName: string)
+	local edge = half - 1.6
+	local overNS = sx == sz
+	local px, pz, ax, az, axis, face
+	if overNS then
+		px, pz, ax, az, axis, face = sx * edge, sz * (edge - 7), sx, 0, "NS", facing(0, -sz)
+	else
+		px, pz, ax, az, axis, face = sx * (edge - 7), sz * edge, 0, sz, "EW", facing(-sx, 0)
 	end
+	-- facing direction of the lamps (towards the oncoming traffic)
+	local fx, fz = if overNS then 0 else -sx, if overNS then -sz else 0
+
+	b:cyl(px, 0, pz, 0.5, 1.6, Kit.DarkMetal, Metal)
+	b:cyl(px, 0, pz, 20, 0.8, Kit.DarkMetal, Metal)
+	b:ball(px, 20.1, pz, 0.9, Kit.DarkMetal, Metal, { collide = false })
+	-- mast arm out over the lanes, with a brace underneath
+	local reach = 26
+	b:box(px + ax * reach / 2, 18.6, pz + az * reach / 2, if overNS then reach else 0.5, 0.5, if overNS then 0.5 else reach, Kit.DarkMetal, Metal, {
+		collide = false,
+	})
+	b:box(px + ax * 3, 16.9, pz + az * 3, if overNS then 6 else 0.25, 0.25, if overNS then 0.25 else 6, Kit.DarkMetal, Metal, {
+		collide = false,
+		roll = if overNS then sx * 22 else 0,
+		tilt = if overNS then 0 else -sz * 22,
+	})
+	-- one head over each lane, hanging from the arm
+	for _, d in { 9.6, 22.6 } do
+		local hx, hz = px + ax * d, pz + az * d
+		b:box(hx, 18.4, hz, 0.15, 0.25, 0.15, Kit.DarkMetal, Metal, { collide = false })
+		signalHead(b, hx, 14.4, hz, face, axis, ix, iz)
+	end
+	-- a lower head on the pole itself, for whoever is first in the queue
+	signalHead(b, px + fx * 0.9, 8.5, pz + fz * 0.9, face, axis, ix, iz)
+	-- the name of the road you are about to cross, on both sides of the arm
+	local sxp, szp = px + ax * 16, pz + az * 16
+	b:sign(sxp + fx * 0.09, 19.3, szp + fz * 0.09, 9, 1.4, crossName, { bg = SIGN_GREEN, fg = Kit.White, rot = face, depth = 0.12 })
+	b:sign(sxp - fx * 0.09, 19.3, szp - fz * 0.09, 9, 1.4, crossName, { bg = SIGN_GREEN, fg = Kit.White, rot = face + 180, depth = 0.12 })
+	-- walk signs for both crosswalks at this corner
+	-- across the north-south road (people walk east-west, alongside EW traffic)
+	walkHead(b, px + sx * 0.9, 8.2, pz, facing(sx, 0), "EW", ix, iz)
+	-- across the east-west road (alongside NS traffic)
+	walkHead(b, px, 8.2, pz + sz * 0.9, facing(0, sz), "NS", ix, iz)
 	-- walk button
-	b:box(x - sx * 0.4, 3.6, z, 0.4, 0.8, 0.5, Color3.fromRGB(240, 200, 40), Plastic, { collide = false })
+	b:box(px - sx * 0.55, 3.6, pz, 0.4, 0.8, 0.5, Color3.fromRGB(240, 200, 40), Plastic, { collide = false })
 end
 
 -- Decorate the curb side of one city block. b is centred on the block
@@ -169,7 +223,12 @@ function Street.decorateBlock(b, half: number, rng: Random, info)
 		local sx, sz = c[1], c[2]
 		local ns = if sx > 0 then info.eastRoad else info.westRoad
 		local ew = if sz > 0 then info.southRoad else info.northRoad
-		Street.signalPole(b, sx * edge, sz * (edge - 7), sx, sz, ns or "", ew or "")
+		-- the crossing at this corner of the block
+		local ix = info.i + (if sx > 0 then 1 else 0)
+		local iz = info.j + (if sz > 0 then 1 else 0)
+		-- NS traffic crosses the east-west road, and the other way round
+		local crossName = if sx == sz then ew else ns
+		Street.signalPole(b, half, sx, sz, ix, iz, crossName or "")
 	end
 end
 
