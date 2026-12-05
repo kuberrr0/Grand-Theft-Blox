@@ -36,8 +36,8 @@ Studio for you, live, while Studio is open.
   its own cycle (green, yellow, a moment of all-red, then the other road's
   turn), and neighbouring crossings are timed as a "green wave", so the
   lights never all change at once.
-- **Where am I?** A minimap in the bottom-left corner turns with your
-  camera and zooms out as you drive faster. Press **M** for the full city
+- **Where am I?** A north-up minimap in the bottom-left corner zooms
+  out as you drive faster. Press **M** for the full city
   map: click anywhere to set a waypoint and a purple route shows the way
   (right-click clears it). Your district shows above the minimap, and
   walking into a building shows its name.
