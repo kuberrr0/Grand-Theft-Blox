@@ -174,7 +174,70 @@ function Pedestrians.knockDown(model: Model, carVelocity: Vector3): boolean
 	return true
 end
 
+-- Someone who has just been pulled out of their car: they run to the
+-- nearest sidewalk loop and carry on from there, then leave after a while
+local allRoutes: { { Vector3 } } = {}
+local bystanderRng = Random.new()
+
+function Pedestrians.spawnBystander(position: Vector3)
+	if #allRoutes == 0 then
+		return
+	end
+	local model = makePerson(bystanderRng)
+	if not model then
+		return
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	humanoid.WalkSpeed = Config.Pedestrians.FleeSpeed
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.BreakJointsOnDeath = false
+	model.Name = "Pedestrian"
+
+	-- the closest point of any sidewalk loop
+	local bestRoute, bestIndex, best = allRoutes[1], 1, math.huge
+	for _, route in allRoutes do
+		for i, point in route do
+			local d = (point - position).Magnitude
+			if d < best then
+				bestRoute, bestIndex, best = route, i, d
+			end
+		end
+	end
+
+	model:PivotTo(CFrame.new(position + Vector3.new(0, 3, 0)))
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CollisionGroup = "Pedestrian"
+		end
+	end
+	model.Parent = folder
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+	local data: PedData = {
+		humanoid = humanoid,
+		root = root,
+		route = bestRoute,
+		index = bestIndex - 1,
+		knocked = false,
+	}
+	peds[model] = data
+	task.spawn(walkLoop, model, data)
+	task.delay(8, function()
+		if model.Parent then
+			humanoid.WalkSpeed = Config.Pedestrians.WalkSpeed
+		end
+	end)
+	-- they go home after a while, so the crowd doesn't keep growing
+	task.delay(90, function()
+		peds[model] = nil
+		model:Destroy()
+	end)
+end
+
 function Pedestrians.start(city)
+	allRoutes = city.WalkRoutes
 	folder = city.PedestrianFolder
 	local rng = Random.new(Config.City.Seed + 1)
 	for _ = 1, Config.Pedestrians.Count do
