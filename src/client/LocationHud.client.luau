@@ -2,8 +2,13 @@
 -- the name of a building in the middle of the screen when you walk in.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local WorldMap = require(Shared:WaitForChild("WorldMap"))
 
 local player = Players.LocalPlayer
 
@@ -134,6 +139,22 @@ for _, item in city:GetDescendants() do
 end
 city.DescendantAdded:Connect(consider)
 
+-- shops in the towns out in the country have the same kind of zones
+local function watchWorld(world: Instance)
+	for _, item in world:GetDescendants() do
+		consider(item)
+	end
+	world.DescendantAdded:Connect(consider)
+end
+if Workspace:FindFirstChild("World") then
+	watchWorld(Workspace.World)
+end
+Workspace.ChildAdded:Connect(function(child)
+	if child.Name == "World" then
+		watchWorld(child)
+	end
+end)
+
 local currentDistrict: string? = nil
 local currentPlace: BasePart? = nil
 
@@ -154,11 +175,17 @@ while true do
 		end
 	end
 	local name = if district then district:GetAttribute("District") else (city:GetAttribute("CityName") or "Outskirts")
+	local blurb = if district then tostring(district:GetAttribute("Blurb") or "") else "Outskirts"
+	local color = district and district:GetAttribute("Color")
+	-- out past the city: the town or wild area you're in
+	if not district and Config.World and Config.World.Enabled and math.max(math.abs(pos.X), math.abs(pos.Z)) > WorldMap.CityGroundHalf then
+		local wildName, wildBlurb, wildColor = WorldMap.describe(pos.X, pos.Z)
+		name, blurb, color = wildName, wildBlurb, wildColor
+	end
 	if name ~= currentDistrict then
 		currentDistrict = name
 		districtLabel.Text = string.upper(tostring(name))
-		blurbLabel.Text = if district then tostring(district:GetAttribute("Blurb") or "") else "Outskirts"
-		local color = district and district:GetAttribute("Color")
+		blurbLabel.Text = blurb
 		if typeof(color) == "Color3" then
 			stripe.BackgroundColor3 = color
 		end

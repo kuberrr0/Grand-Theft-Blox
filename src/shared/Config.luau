@@ -26,6 +26,7 @@ Config.Traffic = {
 	Count = 22, -- AI cars driving around the city
 	CruiseSpeed = 40, -- studs per second (about 30 mph); each driver varies a little
 	CarjackHeat = 22, -- heat for pulling someone out of their car (one star)
+	HighwayCount = 14, -- AI cars out on the highways and country roads, near players (0 = none)
 }
 
 Config.Wanted = {
@@ -100,6 +101,16 @@ Config.Police = {
 	CopHealth = 100,
 	DamageScale = 0.5, -- police bullets do this share of a gun's normal damage
 	CashDrop = { 40, 140 }, -- money a downed officer drops
+}
+
+-- The open world around the city: forest, mountains, farmland, desert,
+-- bayou, beaches and sea, joined up by highways and country roads.
+Config.World = {
+	Enabled = true, -- false = just the city on its grass square, like before
+	Size = 16384, -- the world is this many studs across (about 5.4 km). The island fills most of it.
+	Seed = 7, -- change for a different coastline, hills and forests (towns and roads stay put)
+	TreeDensity = 1, -- 0.5 = half as many trees (faster on slow computers), 1.5 = thicker forests
+	-- How far you can see is set in default.project.json (StreamingTargetRadius).
 }
 
 return Config

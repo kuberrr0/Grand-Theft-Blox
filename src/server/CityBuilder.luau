@@ -141,6 +141,12 @@ local function buildGround(city: Folder)
 		Material = Enum.Material.Grass,
 	})
 
+	-- With the open world on, the land carries on past the grass and the
+	-- island has its own edge out at sea
+	if Config.World and Config.World.Enabled then
+		return
+	end
+
 	-- Invisible walls at the edge of the map so cars cannot fall off
 	local walls = Instance.new("Folder")
 	walls.Name = "EdgeWalls"
