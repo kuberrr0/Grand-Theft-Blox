@@ -22,14 +22,14 @@ end
 Street.facing = facing
 
 function Street.palm(b, x, z, rng)
-	local h = rng:NextNumber(14, 19)
-	local lean = rng:NextNumber(-6, 6)
+	local h = rng:NextNumber(26, 38)
+	local lean = rng:NextNumber(-10, 10)
 	local trunk = Color3.fromRGB(140, 110, 80)
 	local segments = 4
 	local top = Vector3.zero
 	for i = 0, segments - 1 do
 		local y = i * h / segments
-		local part = b:cyl(x + lean * (i / segments) * 0.15, y, z, h / segments + 0.2, 1.3 - i * 0.15, trunk, Enum.Material.Wood)
+		local part = b:cyl(x + lean * (i / segments) * 0.15, y, z, h / segments + 0.2, 2.2 - i * 0.25, trunk, Enum.Material.Wood)
 		part.CastShadow = true
 		top = Vector3.new(x + lean * ((i + 1) / segments) * 0.15, h, z)
 	end
@@ -37,11 +37,11 @@ function Street.palm(b, x, z, rng)
 	for i = 0, 7 do
 		local a = i * 45 + rng:NextNumber(-10, 10)
 		local c = b:at(top.X, top.Y, top.Z, a)
-		c:box(0, -0.2, -3.2, 1.6, 0.2, 6.5, frond, Grass, { tilt = -25, collide = false })
+		c:box(0, -0.4, -5.6, 2.6, 0.3, 11.5, frond, Grass, { tilt = -25, collide = false })
 	end
 	for i = 0, 2 do
 		local a = math.rad(i * 120)
-		b:ball(top.X + math.cos(a) * 0.6, top.Y - 0.6, top.Z + math.sin(a) * 0.6, 0.8, Color3.fromRGB(110, 80, 40), Plastic, {
+		b:ball(top.X + math.cos(a) * 0.9, top.Y - 0.9, top.Z + math.sin(a) * 0.9, 1.3, Color3.fromRGB(110, 80, 40), Plastic, {
 			collide = false,
 		})
 	end
@@ -101,10 +101,10 @@ end
 -- sx, sz: which corner of the block (+1 / -1).
 function Street.signalPole(b, x, z, sx: number, sz: number, nsName: string, ewName: string)
 	b:cyl(x, 0, z, 0.4, 1.2, Kit.DarkMetal, Metal)
-	b:cyl(x, 0, z, 14, 0.6, Kit.DarkMetal, Metal)
-	-- arm out over the north-south road
-	b:box(x + sx * 4, 13, z, 8, 0.4, 0.4, Kit.DarkMetal, Metal, { collide = false })
-	signalHead(b, x + sx * 7, 9, z, facing(0, -sz), "NS")
+	b:cyl(x, 0, z, 20, 0.8, Kit.DarkMetal, Metal)
+	-- arm out over the north-south road, with the light above the lanes
+	b:box(x + sx * 8, 18.6, z, 16, 0.5, 0.5, Kit.DarkMetal, Metal, { collide = false })
+	signalHead(b, x + sx * 14, 14.4, z, facing(0, -sz), "NS")
 	-- a head on the pole for the east-west road
 	signalHead(b, x - sx * 0.8, 5, z + sz * 0.8, facing(-sx, 0), "EW")
 	-- street name blades
@@ -112,11 +112,11 @@ function Street.signalPole(b, x, z, sx: number, sz: number, nsName: string, ewNa
 	-- one never sits on the back of the other (that flickers)
 	for _, r in { 90, -90 } do
 		local off = if r == 90 then -0.08 else 0.08
-		b:sign(x + off, 14.2, z, 7, 1, nsName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
+		b:sign(x + off, 20.2, z, 8, 1.3, nsName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
 	end
 	for _, r in { 0, 180 } do
 		local off = if r == 0 then -0.08 else 0.08
-		b:sign(x, 15.4, z + off, 7, 1, ewName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
+		b:sign(x, 21.7, z + off, 8, 1.3, ewName, { bg = SIGN_GREEN, fg = Kit.White, rot = r, depth = 0.12 })
 	end
 	-- walk button
 	b:box(x - sx * 0.4, 3.6, z, 0.4, 0.8, 0.5, Color3.fromRGB(240, 200, 40), Plastic, { collide = false })
@@ -141,10 +141,10 @@ function Street.decorateBlock(b, half: number, rng: Random, info)
 		local outward = facing(side.nx, side.nz)
 		local inward = facing(-side.nx, -side.nz)
 		-- palm trees
-		for _, along in { -32, 34 } do
+		for _, along in { -32, 34, -72, 70 } do
 			local x, z = spot(along)
 			Street.palm(b, x, z, rng)
-			b:box(x, 0, z, 3, 0.25, 3, Color3.fromRGB(90, 70, 50), Enum.Material.Ground, { collide = false })
+			b:box(x, 0, z, 4.5, 0.25, 4.5, Color3.fromRGB(90, 70, 50), Enum.Material.Ground, { collide = false })
 		end
 		-- bench facing the pavement, with a bin next to it
 		local bx, bz = spot(-14, 0.4)

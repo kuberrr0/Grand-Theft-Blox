@@ -7,9 +7,9 @@ Config.City = {
 	Name = "Palmhaven",
 	Seed = 2026, -- change this to get a different random skyline
 	BlocksPerSide = 5, -- 5 means a 5 x 5 grid of city blocks (the hand-made plan)
-	BlockSize = 120, -- width of one city block, in studs
-	RoadWidth = 36,
-	SidewalkWidth = 10,
+	BlockSize = 200, -- width of one city block, in studs (a player is about 5.5 studs tall)
+	RoadWidth = 56, -- two lanes each way plus room to park
+	SidewalkWidth = 16,
 	TreeCount = 70, -- trees and palms on the grass around the city
 	ClockTime = 14.5, -- time of day (0-24). Try 19 for sunset or 21 for night
 }

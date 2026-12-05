@@ -351,7 +351,7 @@ function M.GasStation(b, W, D, ctx)
 	local o = ctx.outside
 	local brand = ctx.spec.accent or Color3.fromRGB(230, 60, 40)
 	-- canopy in front of the shop
-	local cz = -D / 2 - 12
+	local cz = -D / 2 - 22
 	local cw = W + 4
 	for _, x in { -cw / 2 + 2, cw / 2 - 2 } do
 		for _, z in { cz - 5, cz + 5 } do
@@ -381,7 +381,7 @@ function M.GasStation(b, W, D, ctx)
 	end
 	-- tall price sign at the corner
 	local px = cw / 2 + 2
-	local pz = -D / 2 - 22
+	local pz = -D / 2 - 46
 	o:box(px, 0, pz, 1.2, 14, 1.2, Kit.DarkMetal, Metal)
 	o:box(px, 14, pz, 7, 8, 1.2, brand, Plastic)
 	o:sign(px, 18.6, pz - 0.65, 6.4, 2.8, ctx.spec.short or "FUEL", { bg = brand, fg = Kit.White, glow = true, font = Enum.Font.GothamBlack })
@@ -500,7 +500,7 @@ function M.Supermarket(b, W, D, ctx)
 	end
 	-- aisles
 	local aisleLen = 2 * hz - 24
-	for i = 0, 5 do
+	for i = 0, 20 do
 		local x = -hx + 8 + i * 9
 		if x < hx - 20 then
 			F.aisle(b, x, 4, 90, aisleLen, 7, rng)

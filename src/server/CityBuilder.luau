@@ -174,9 +174,21 @@ local function addDashes(parent: Instance, center: Vector3, alongX: boolean, len
 	end
 end
 
+local function addLine(parent: Instance, center: Vector3, alongX: boolean, length: number, color: Color3)
+	makePart(parent, {
+		Name = "Line",
+		Size = alongX and Vector3.new(length, 0.1, 0.45) or Vector3.new(0.45, 0.1, length),
+		Position = Vector3.new(center.X, ROAD_TOP - 0.03, center.Z),
+		Color = color,
+		Material = Enum.Material.SmoothPlastic,
+		CanCollide = false,
+		CanQuery = false,
+	})
+end
+
 local function addCrosswalk(parent: Instance, center: Vector3, alongX: boolean)
 	-- stripes run across the road, so they are spread along the road's width
-	local stripes = 7
+	local stripes = math.max(7, math.floor(R / 5))
 	local spacing = R / (stripes + 1)
 	for i = 1, stripes do
 		local offset = -R / 2 + i * spacing
@@ -218,8 +230,15 @@ local function buildRoads(city: Folder)
 				Color = COLORS.Asphalt,
 				Material = Enum.Material.Asphalt,
 			})
-			addDashes(roads, Vector3.new(b, 0, c), true, B - 16)
-			addDashes(roads, Vector3.new(c, 0, b), false, B - 16)
+			-- double yellow line down the middle, dashed white lines between lanes
+			for _, off in { -0.5, 0.5 } do
+				addLine(roads, Vector3.new(b, 0, c + off), true, B - 16, COLORS.Marking)
+				addLine(roads, Vector3.new(c + off, 0, b), false, B - 16, COLORS.Marking)
+			end
+			for _, lane in { -R / 4, R / 4 } do
+				addDashes(roads, Vector3.new(b, 0, c + lane), true, B - 16)
+				addDashes(roads, Vector3.new(c + lane, 0, b), false, B - 16)
+			end
 			-- white edge lines along both sides of each stretch of road
 			for _, side in { -1, 1 } do
 				makePart(roads, {
@@ -277,30 +296,30 @@ local function buildLamp(position: Vector3, facing: Vector3)
 	model.Name = "StreetLamp"
 	local pole = makePart(model, {
 		Name = "Pole",
-		Size = Vector3.new(0.6, 14, 0.6),
-		Position = position + Vector3.new(0, 7, 0),
+		Size = Vector3.new(0.9, 24, 0.9),
+		Position = position + Vector3.new(0, 12, 0),
 		Color = Color3.fromRGB(60, 60, 65),
 		Material = Enum.Material.Metal,
 	})
 	local arm = makePart(model, {
 		Name = "Arm",
-		Size = Vector3.new(0.4, 0.4, 4),
-		CFrame = CFrame.lookAt(position + Vector3.new(0, 13.8, 0) + facing * 2, position + Vector3.new(0, 13.8, 0) + facing * 4),
+		Size = Vector3.new(0.5, 0.5, 8),
+		CFrame = CFrame.lookAt(position + Vector3.new(0, 23.6, 0) + facing * 4, position + Vector3.new(0, 23.6, 0) + facing * 8),
 		Color = Color3.fromRGB(60, 60, 65),
 		Material = Enum.Material.Metal,
 		Anchored = false,
 	})
 	local lamp = makePart(model, {
 		Name = "Lamp",
-		Size = Vector3.new(1.2, 0.5, 2),
-		CFrame = arm.CFrame * CFrame.new(0, -0.4, -1.6),
+		Size = Vector3.new(1.8, 0.7, 3.2),
+		CFrame = arm.CFrame * CFrame.new(0, -0.5, -3),
 		Color = Color3.fromRGB(255, 240, 200),
 		Material = Enum.Material.Neon,
 		Anchored = false,
 	})
 	local light = Instance.new("PointLight")
-	light.Range = 20
-	light.Brightness = 0.6
+	light.Range = 40
+	light.Brightness = 0.8
 	light.Parent = lamp
 	weld(pole, arm)
 	weld(pole, lamp)
@@ -386,8 +405,14 @@ end
 -- Buildings -------------------------------------------------------------------------------
 
 local LOT = (B - 2 * SW) / 2 -- one corner lot (a quarter of a block's inside)
-local LOT_W = LOT - 6 -- building width along the street
-local LOT_D = LOT - 8 -- building depth
+local SETBACK = 3 -- gap between the pavement and a building's front
+
+-- Building sizes (in studs; a player is about 5.5 studs tall, so 1 stud is
+-- roughly 33 cm). Normal shops are about 23 x 22 m, big ones 26 x 25 m.
+local FOOTPRINTS = {
+	normal = Vector2.new(LOT - 12, LOT - 16),
+	large = Vector2.new(LOT - 6, LOT - 8),
+}
 
 -- Where a lot is, which way it faces, and how big its building is
 local LOTS = {
@@ -421,19 +446,16 @@ local function buildLot(block: Instance, rng: Random, center: Vector3, lot, dist
 		return
 	end
 	local pos = center + Vector3.new(where.q.X * LOT / 2, ROAD_TOP, where.q.Y * LOT / 2)
-	local W, D = LOT_W, LOT_D
-	if where.half then
-		W = 2 * LOT - 6
-	end
+	local lotW = if where.half then 2 * LOT else LOT
 	local cf = CFrame.lookAt(pos, pos + Vector3.new(0, 0, where.front))
 	local roadName = if where.front < 0 then roads.northRoad else roads.southRoad
 	local lotBuilder = Kit.builder(block, cf)
 
 	if lot.kind == "Park" then
-		Street.park(lotBuilder, W, D + 4, rng)
+		Street.park(lotBuilder, lotW - 6, LOT - 6, rng)
 		return
 	elseif lot.kind == "Parking" then
-		Street.parking(lotBuilder, W, D + 4, rng)
+		Street.parking(lotBuilder, lotW - 6, LOT - 6, rng)
 		return
 	end
 
@@ -447,26 +469,43 @@ local function buildLot(block: Instance, rng: Random, center: Vector3, lot, dist
 		warn("[City] " .. lot.kind .. " needs half a block (use N or S)")
 	end
 
-	local bW, bD, bCF = W, D, cf
-	if spec.shell then
-		-- small shop pushed to the back of the lot, with a forecourt in front
-		bW, bD = spec.shell.X, spec.shell.Y
-		bCF = cf * CFrame.new(0, 0, (D - bD) / 2)
-		lotBuilder:box(0, 0, -(LOT / 2) + (LOT - bD) / 2 - 1, LOT - 2, 0.06, LOT - bD + 2, Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+	-- how big the building is
+	local size = FOOTPRINTS[spec.footprint or "normal"] or FOOTPRINTS.normal
+	local bW, bD = size.X, size.Y
+	if where.half then
+		bW = 2 * LOT - 8
 	end
+	if spec.shell then
+		-- small shop at the back of the lot, with a forecourt in front
+		bW, bD = spec.shell.X, spec.shell.Y
+		local yard = LOT - bD - SETBACK
+		lotBuilder:box(0, 0, -LOT / 2 + yard / 2, lotW - 2, 0.06, yard + 2, Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+		local bCF = cf * CFrame.new(0, 0, LOT / 2 - SETBACK - bD / 2)
+		Shell.build(block, bCF, bW, bD, spec, rng, name, district)
+		return
+	end
+	-- the front lines up with the street; the space behind is a service alley
+	local bCF = cf * CFrame.new(0, 0, -LOT / 2 + SETBACK + bD / 2)
 	Shell.build(block, bCF, bW, bD, spec, rng, name, district)
+	local backZ = -LOT / 2 + SETBACK + bD
+	if LOT - SETBACK - bD > 6 then
+		local alley = Kit.builder(block, cf)
+		local dx = if where.half then -bW / 4 else bW / 4
+		alley:box(dx, 0, backZ + 2.2, 7, 4.2, 3.6, Color3.fromRGB(40, 90, 60), Enum.Material.Metal)
+		alley:box(dx, 4.2, backZ + 2.2, 7.2, 0.3, 3.8, Color3.fromRGB(30, 70, 45), Enum.Material.Metal)
+	end
 end
 
 local function buildTree(parent: Instance, rng: Random, position: Vector3)
-	local trunkHeight = rng:NextNumber(6, 10)
+	local trunkHeight = rng:NextNumber(12, 20)
 	makePart(parent, {
 		Name = "Trunk",
-		Size = Vector3.new(1.4, trunkHeight, 1.4),
+		Size = Vector3.new(2.2, trunkHeight, 2.2),
 		Position = position + Vector3.new(0, trunkHeight / 2, 0),
 		Color = Color3.fromRGB(105, 75, 50),
 		Material = Enum.Material.Wood,
 	})
-	local leaves = rng:NextNumber(7, 11)
+	local leaves = rng:NextNumber(16, 24)
 	makePart(parent, {
 		Name = "Leaves",
 		Shape = Enum.PartType.Ball,
@@ -487,44 +526,47 @@ local function buildPlaza(parent: Instance, rng: Random, center: Vector3): Spawn
 		Material = Enum.Material.Grass,
 	})
 	local b = Kit.builder(parent, CFrame.new(center + Vector3.new(0, ROAD_TOP + 0.05, 0)))
+	local k = inner / 90 -- the plaza was first laid out 90 studs across
 	-- paving: a ring around the fountain and paths to each side
-	b:cyl(0, 0, 0, 0.1, 40, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
-	b:box(0, 0, 0, 8, 0.08, inner, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
-	b:box(0, 0, 0, inner, 0.06, 8, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
+	b:cyl(0, 0, 0, 0.1, 40 * k, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
+	b:box(0, 0, 0, 12, 0.08, inner, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
+	b:box(0, 0, 0, inner, 0.06, 12, Color3.fromRGB(215, 205, 185), Enum.Material.Pavement, { collide = false })
 	-- fountain
-	b:cyl(0, 0, 0, 2, 22, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
-	b:cyl(0, 2, 0, 0.3, 19, Color3.fromRGB(80, 160, 220), Enum.Material.Glass, { transparency = 0.3, collide = false })
-	b:cyl(0, 0, 0, 5, 3, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
-	b:cyl(0, 5, 0, 0.6, 8, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
-	b:cyl(0, 5.6, 0, 0.2, 7, Color3.fromRGB(80, 160, 220), Enum.Material.Glass, { transparency = 0.3, collide = false })
-	b:cyl(0, 5.6, 0, 3, 1, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
-	local spray = b:ball(0, 9, 0, 1.6, Color3.fromRGB(200, 235, 255), Enum.Material.Neon, { collide = false, transparency = 0.3 })
+	b:cyl(0, 0, 0, 2.4, 22 * k, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
+	b:cyl(0, 2.4, 0, 0.3, 22 * k - 3, Color3.fromRGB(80, 160, 220), Enum.Material.Glass, { transparency = 0.3, collide = false })
+	b:cyl(0, 0, 0, 6, 4, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
+	b:cyl(0, 6, 0, 0.6, 11, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
+	b:cyl(0, 6.6, 0, 0.2, 10, Color3.fromRGB(80, 160, 220), Enum.Material.Glass, { transparency = 0.3, collide = false })
+	b:cyl(0, 6.6, 0, 4, 1.4, Color3.fromRGB(200, 200, 205), Enum.Material.Marble)
+	local spray = b:ball(0, 11, 0, 2.2, Color3.fromRGB(200, 235, 255), Enum.Material.Neon, { collide = false, transparency = 0.3 })
 	spray.Name = "FountainSpray"
 	-- palm trees, flower beds and benches around the paths
 	for _, q in { { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 } } do
 		local qx, qz = q[1], q[2]
-		Street.palm(b, qx * 30, qz * 30, rng)
-		b:box(qx * 30, 0, qz * 30, 10, 0.8, 10, Color3.fromRGB(120, 90, 60), Enum.Material.Brick)
+		local px, pz = qx * 30 * k, qz * 30 * k
+		Street.palm(b, px, pz, rng)
+		b:box(px, 0, pz, 12, 0.8, 12, Color3.fromRGB(120, 90, 60), Enum.Material.Brick)
 		for i = 1, 8 do
 			local a = math.rad(i * 45)
-			b:ball(qx * 30 + math.cos(a) * 3.6, 1.1, qz * 30 + math.sin(a) * 3.6, 1.2, Kit.pick(rng, {
+			b:ball(px + math.cos(a) * 4.4, 1.1, pz + math.sin(a) * 4.4, 1.4, Kit.pick(rng, {
 				Color3.fromRGB(240, 70, 110),
 				Color3.fromRGB(250, 200, 60),
 				Color3.fromRGB(250, 250, 250),
 				Color3.fromRGB(180, 90, 220),
 			}), Enum.Material.Plastic, { collide = false })
 		end
-		Street.bin(b, qx * 8, qz * 24)
+		Street.bin(b, qx * 10, qz * 24 * k)
 	end
-	for _, spot in { { 0, -16, 180 }, { 0, 16, 0 }, { -16, 0, -90 }, { 16, 0, 90 } } do
+	local r = 11 * k + 5
+	for _, spot in { { 0, -r, 180 }, { 0, r, 0 }, { -r, 0, -90 }, { r, 0, 90 } } do
 		local x, z, r = spot[1], spot[2], spot[3]
 		-- benches either side of each path, facing the fountain
 		local c = b:at(x, 0, z, r)
-		Furniture.bench(c, -6.5, 0, 0, 6)
-		Furniture.bench(c, 6.5, 0, 0, 6)
+		Furniture.bench(c, -9, 0, 0, 7)
+		Furniture.bench(c, 9, 0, 0, 7)
 	end
 	-- welcome sign
-	local s = b:at(0, 0, 38, 0)
+	local s = b:at(0, 0, inner * 0.42, 0)
 	s:box(0, 0, 0, 30, 1.2, 3, Color3.fromRGB(235, 230, 215), Enum.Material.Limestone)
 	s:box(0, 1.2, 0.4, 28, 4.5, 1, Color3.fromRGB(235, 230, 215), Enum.Material.Limestone)
 	s:sign(0, 1.5, -0.15, 27, 4, "WELCOME TO " .. string.upper(Config.City.Name), {
@@ -545,7 +587,7 @@ local function buildPlaza(parent: Instance, rng: Random, center: Vector3): Spawn
 	spawn.Neutral = true
 	spawn.Duration = 0
 	spawn.Size = Vector3.new(10, 1, 10)
-	spawn.Position = center + Vector3.new(0, ROAD_TOP + 0.3, 24)
+	spawn.Position = center + Vector3.new(0, ROAD_TOP + 0.3, 24 * k)
 	spawn.Color = Color3.fromRGB(240, 200, 60)
 	spawn.Material = Enum.Material.SmoothPlastic
 	spawn.TopSurface = Enum.SurfaceType.Smooth
@@ -606,6 +648,14 @@ local function buildBlock(parent: Instance, rng: Random, center: Vector3, i: num
 		Vector3.new(0, 0, -edge),
 		Vector3.new(edge, 0, 0),
 		Vector3.new(-edge, 0, 0),
+		Vector3.new(edge / 2, 0, edge),
+		Vector3.new(-edge / 2, 0, edge),
+		Vector3.new(edge / 2, 0, -edge),
+		Vector3.new(-edge / 2, 0, -edge),
+		Vector3.new(edge, 0, edge / 2),
+		Vector3.new(edge, 0, -edge / 2),
+		Vector3.new(-edge, 0, edge / 2),
+		Vector3.new(-edge, 0, -edge / 2),
 	} do
 		-- point the lamp arm toward the nearest road
 		local facing = math.abs(offset.X) >= math.abs(offset.Z) and Vector3.new(math.sign(offset.X), 0, 0)
@@ -753,10 +803,13 @@ function CityBuilder.build(): CityInfo
 		for j = 0, n - 1 do
 			local x = blockCenter(j)
 			local z = roadCenter(k)
-			local east = Vector3.new(x - 20, ROAD_TOP, z + R / 4)
-			local west = Vector3.new(x + 20, ROAD_TOP, z - R / 4)
-			table.insert(carSpots, CFrame.lookAt(east, east + Vector3.xAxis))
-			table.insert(carSpots, CFrame.lookAt(west, west - Vector3.xAxis))
+			-- parked along the curb, facing the way traffic goes
+			for _, dx in { -B / 4, B / 4 } do
+				local east = Vector3.new(x + dx - 10, ROAD_TOP, z + R / 2 - 6)
+				local west = Vector3.new(x + dx + 10, ROAD_TOP, z - R / 2 + 6)
+				table.insert(carSpots, CFrame.lookAt(east, east + Vector3.xAxis))
+				table.insert(carSpots, CFrame.lookAt(west, west - Vector3.xAxis))
+			end
 		end
 	end
 
