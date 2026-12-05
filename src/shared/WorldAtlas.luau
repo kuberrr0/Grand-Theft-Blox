@@ -379,7 +379,14 @@ function WorldAtlas.labels(): { Label }
 	for _, lake in WorldMap.Lakes do
 		table.insert(
 			out,
-			{ name = lake.Name, kind = "Lake", x = lake.X, z = lake.Z, color = WorldMap.Biomes.Ocean.Color, big = false }
+			{
+				name = lake.Name,
+				kind = "Lake",
+				x = lake.X,
+				z = lake.Z,
+				color = WorldMap.Biomes.Ocean.Color,
+				big = false,
+			}
 		)
 	end
 	return out
