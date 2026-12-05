@@ -70,3 +70,5 @@ print("[Grand Theft Blox] City ready")
 
 -- The island around the city: terrain, roads, towns and wildlife
 require(Server.OpenWorld).build()
+-- and traffic on its highways
+require(Server.HighwayTraffic).start()

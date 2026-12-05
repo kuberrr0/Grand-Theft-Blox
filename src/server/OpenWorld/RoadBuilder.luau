@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local WorldMap = require(Shared:WaitForChild("WorldMap"))
 local WorldPaths = require(Shared:WaitForChild("WorldPaths"))
+local Grid = require(Shared:WaitForChild("CityGrid"))
 
 local Kit = require(script.Parent.Parent.World.Kit)
 
@@ -458,9 +459,34 @@ local function buildRoad(folder: Folder, road, roadIndex: number)
 	end
 	local limitAt = alongRoad(pieces, math.min(260, total * 0.3), 1, 5, W)
 	if limitAt then
-		speedSign(model, limitAt, road.Speed)
+		-- Speed is in studs a second; signs are in mph (x 0.74), to the nearest 5
+		speedSign(model, limitAt, math.floor(road.Speed * 0.74 / 5 + 0.5) * 5)
 	end
 	return model
+end
+
+-- The short stretch from the city's outer street, over the grass, to
+-- where each road out of town begins
+local function cityLink(folder: Folder, road, exitId: string)
+	local exit = WorldMap.CityExits[exitId]
+	local d = Vector3.new(exit.Dir.X, 0, exit.Dir.Y)
+	local top = 0.2
+	local b = Vector3.new(exit.X, top, exit.Z)
+	local a = b - d * (WorldMap.CityGroundHalf - Grid.Half)
+	local len = (b - a).Magnitude
+	local W = road.Width
+	local model = Instance.new("Model")
+	model.Name = road.Name .. " (city link)"
+	model.Parent = folder
+	local cf = CFrame.lookAt((a + b) / 2, b)
+	local deck = part(model, Vector3.new(W, DECK, len), cf * CFrame.new(0, -DECK / 2, 0), ASPHALT, M.Asphalt)
+	deck.Name = "Road"
+	for _, off in { -0.45, 0.45 } do
+		paint(model, cf, len, off, 0.35, YELLOW)
+	end
+	for _, side in { -1, 1 } do
+		paint(model, cf, len, side * (W / 2 - 1.6), 0.5, WHITE)
+	end
 end
 
 function RoadBuilder.build(parent: Instance): Folder
@@ -474,6 +500,14 @@ function RoadBuilder.build(parent: Instance): Folder
 				warn("[World] could not build " .. road.Name .. ": " .. tostring(err))
 			end
 			task.wait()
+		end
+		for _, id in { road.From, road.To } do
+			if WorldMap.CityExits[id] then
+				local ok, err = pcall(cityLink, folder, road, id)
+				if not ok then
+					warn("[World] could not join " .. road.Name .. " to the city: " .. tostring(err))
+				end
+			end
 		end
 	end
 	return folder

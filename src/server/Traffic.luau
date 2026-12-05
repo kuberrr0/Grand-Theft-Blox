@@ -11,6 +11,9 @@
 --   * when turning left, wait for oncoming traffic to clear.
 -- Bump one hard and the driver loses control for a moment. Press E next
 -- to a traffic car to pull the driver out and take it (that earns a star).
+-- With the open world on, some drivers at the edge of town head out onto
+-- the highways (HighwayTraffic drives them from there), and cars coming
+-- in off the highways join the city's traffic.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -63,6 +66,8 @@ type Driver = {
 	castLimit: number,
 	born: number,
 	dummy: Model?,
+	-- heading out of town along this road (see Config.World)
+	leaving: string?,
 }
 
 local drivers: { [Model]: Driver } = {}
@@ -73,6 +78,35 @@ local pedFolder: Instance
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
+end
+
+-- Roads out of town ------------------------------------------------------------------
+
+type Exit = { id: string, a: number, b: number, dir: number, pos: Vector3 }
+-- keyed "a,b,dir": leaving crossing (a, b) in direction dir goes out of town
+local exitsOut: { [string]: Exit } = {}
+local exitsById: { [string]: Exit } = {}
+-- who drives cars once they've left (set by HighwayTraffic)
+local leaveHandler: ((v: Vehicles.Vehicle, exitId: string, dummy: Model?) -> boolean)? = nil
+
+local function setupExits()
+	if not (Config.World and Config.World.Enabled) then
+		return
+	end
+	local WorldMap = require(Shared:WaitForChild("WorldMap"))
+	for id, exit in WorldMap.CityExits do
+		local pos = Vector3.new(exit.X, Grid.RoadTop, exit.Z)
+		local a, b = Grid.nearestNode(pos)
+		local dir = 1
+		for k, d in Grid.Dirs do
+			if d.X == exit.Dir.X and d.Z == exit.Dir.Y then
+				dir = k
+			end
+		end
+		local info = { id = id, a = a, b = b, dir = dir, pos = pos }
+		exitsOut[a .. "," .. b .. "," .. dir] = info
+		exitsById[id] = info
+	end
 end
 
 -- Route planning -------------------------------------------------------------------
@@ -98,6 +132,12 @@ local function planLeg(dr: Driver)
 		if Grid.inRange(a + step[1], b + step[2]) then
 			local weight = if turn == 0 then 5 else 3
 			table.insert(options, { turn = turn, nd = nd, weight = weight })
+			total += weight
+		elseif leaveHandler and exitsOut[a .. "," .. b .. "," .. nd] then
+			-- a road out of town
+			local weight = if turn == 0 then 3 else 2
+			local exit = exitsOut[a .. "," .. b .. "," .. nd]
+			table.insert(options, { turn = turn, nd = nd, weight = weight, exit = exit })
 			total += weight
 		end
 	end
@@ -138,6 +178,13 @@ local function planLeg(dr: Driver)
 			end
 			push(dr, wp)
 		end
+	end
+
+	if choice.exit then
+		-- out over the grass to where the highway begins
+		push(dr, { pos = flat(choice.exit.pos) + nr * LANE, limit = dr.cruise })
+		dr.leaving = choice.exit.id
+		return
 	end
 
 	local step = Grid.Steps[nd]
@@ -204,6 +251,52 @@ local function remove(dr: Driver)
 	task.delay(1, spawnOne, true)
 end
 
+-- An AI driver takes the wheel of car v, heading for crossing (a, b) in direction dir
+local function takeOver(v: Vehicles.Vehicle, a: number, b: number, dir: number, dummy: Model?, speed: number)
+	local dr: Driver = {
+		v = v,
+		path = {},
+		idx = 1,
+		na = a,
+		nb = b,
+		dir = dir,
+		cruise = Config.Traffic.CruiseSpeed * rng:NextNumber(0.88, 1.12),
+		speed = speed,
+		lastCmd = Vector3.zero,
+		stunUntil = 0,
+		stuck = 0,
+		castTimer = 0,
+		castLimit = math.huge,
+		born = os.clock(),
+		dummy = dummy or VehicleModels.addDriver(v.model, v.chassis, v.spec, rng),
+	}
+	planLeg(dr)
+	if not dr.leaving then
+		planLeg(dr)
+	end
+	drivers[v.model] = dr
+	v.model:SetAttribute("Driven", true)
+	v.model:SetAttribute("Traffic", true)
+	v.prompt.ActionText = "Steal"
+	v.prompt.HoldDuration = 0.25
+	local mass = v.chassis.AssemblyMass
+	v.drive.MaxForce = mass * 140
+	v.turn.MaxTorque = mass * 4000
+
+	-- a player pulls the driver out
+	v.onTaken = function(player: Player)
+		if drivers[v.model] then
+			release(dr, true)
+			Wanted.addHeat(player, Config.Traffic.CarjackHeat, "Car stolen!")
+		end
+	end
+	v.model.Destroying:Connect(function()
+		if drivers[v.model] == dr then
+			drivers[v.model] = nil
+		end
+	end)
+end
+
 spawnOne = function(farFromPlayers: boolean)
 	local count = 0
 	for _ in drivers do
@@ -239,46 +332,7 @@ spawnOne = function(farFromPlayers: boolean)
 
 		local kind = Vehicles.randomKind(rng)
 		local v = Vehicles.spawn(kind, CFrame.lookAt(pos, pos + d))
-		local dr: Driver = {
-			v = v,
-			path = {},
-			idx = 1,
-			na = a,
-			nb = b,
-			dir = dir,
-			cruise = Config.Traffic.CruiseSpeed * rng:NextNumber(0.88, 1.12),
-			speed = 0,
-			lastCmd = Vector3.zero,
-			stunUntil = 0,
-			stuck = 0,
-			castTimer = 0,
-			castLimit = math.huge,
-			born = os.clock(),
-			dummy = VehicleModels.addDriver(v.model, v.chassis, v.spec, rng),
-		}
-		planLeg(dr)
-		planLeg(dr)
-		drivers[v.model] = dr
-		v.model:SetAttribute("Driven", true)
-		v.model:SetAttribute("Traffic", true)
-		v.prompt.ActionText = "Steal"
-		v.prompt.HoldDuration = 0.25
-		local mass = v.chassis.AssemblyMass
-		v.drive.MaxForce = mass * 140
-		v.turn.MaxTorque = mass * 4000
-
-		-- a player pulls the driver out
-		v.onTaken = function(player: Player)
-			if drivers[v.model] then
-				release(dr, true)
-				Wanted.addHeat(player, Config.Traffic.CarjackHeat, "Car stolen!")
-			end
-		end
-		v.model.Destroying:Connect(function()
-			if drivers[v.model] == dr then
-				drivers[v.model] = nil
-			end
-		end)
+		takeOver(v, a, b, dir, nil, 0)
 		return
 	end
 end
@@ -376,7 +430,21 @@ local function update(dr: Driver, dt: number, now: number, t: number)
 		end
 		dr.idx = 1
 	end
-	while #path - dr.idx < 14 do
+	if dr.leaving and dr.idx > #path then
+		-- out of town: the highway traffic takes it from here
+		drivers[v.model] = nil
+		v.onTaken = nil
+		local handler = leaveHandler
+		if not (handler and handler(v, dr.leaving :: string, dr.dummy)) then
+			if dr.dummy then
+				dr.dummy:Destroy()
+			end
+			Vehicles.setIdle(v)
+		end
+		task.delay(3, spawnOne, true)
+		return
+	end
+	while not dr.leaving and #path - dr.idx < 14 do
 		planLeg(dr)
 	end
 
@@ -504,8 +572,27 @@ local function update(dr: Driver, dt: number, now: number, t: number)
 	end
 end
 
+-- A car coming in off a highway at one of the roads into town: drive it on
+-- into the city (false if there's no such road)
+function Traffic.adopt(v: Vehicles.Vehicle, exitId: string, dummy: Model?): boolean
+	local exit = exitsById[exitId]
+	if not exit then
+		return false
+	end
+	local inward = (exit.dir + 1) % 4 + 1
+	local speed = math.max(0, flat(v.chassis.AssemblyLinearVelocity):Dot(Grid.Dirs[inward]))
+	takeOver(v, exit.a, exit.b, inward, dummy, speed)
+	return true
+end
+
+-- Who drives the cars that head out of town (HighwayTraffic)
+function Traffic.setLeaveHandler(handler: (v: Vehicles.Vehicle, exitId: string, dummy: Model?) -> boolean)
+	leaveHandler = handler
+end
+
 function Traffic.start(city)
 	pedFolder = city.PedestrianFolder
+	setupExits()
 
 	-- refresh who the forward check looks out for: cars, people, players
 	task.spawn(function()

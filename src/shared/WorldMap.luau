@@ -404,11 +404,12 @@ end
 -- each way. Points are rough guides: the road is smoothed through them.
 -- Start/End: a town id, or a city exit. Names show on signs and the map.
 
+-- Speed is in studs a second (x 0.74 for mph); AI traffic cruises at about it
 WorldMap.RoadKinds = {
-	highway = { Width = 56, Lanes = 2, MaxGrade = 0.07, Speed = 70 },
-	country = { Width = 30, Lanes = 1, MaxGrade = 0.1, Speed = 55 },
-	mountain = { Width = 26, Lanes = 1, MaxGrade = 0.14, Speed = 40 },
-	track = { Width = 22, Lanes = 1, MaxGrade = 0.13, Speed = 35, Dirt = true },
+	highway = { Width = 56, Lanes = 2, MaxGrade = 0.07, Speed = 88 },
+	country = { Width = 30, Lanes = 1, MaxGrade = 0.1, Speed = 67 },
+	mountain = { Width = 26, Lanes = 1, MaxGrade = 0.14, Speed = 47 },
+	track = { Width = 22, Lanes = 1, MaxGrade = 0.13, Speed = 40, Dirt = true },
 }
 
 local CH = CITY_SPAN / 2

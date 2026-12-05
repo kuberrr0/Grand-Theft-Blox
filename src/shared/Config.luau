@@ -26,6 +26,7 @@ Config.Traffic = {
 	Count = 22, -- AI cars driving around the city
 	CruiseSpeed = 40, -- studs per second (about 30 mph); each driver varies a little
 	CarjackHeat = 22, -- heat for pulling someone out of their car (one star)
+	HighwayCount = 14, -- AI cars out on the highways and country roads, near players (0 = none)
 }
 
 Config.Wanted = {
