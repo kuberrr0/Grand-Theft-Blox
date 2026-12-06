@@ -63,7 +63,8 @@ Studio for you, live, while Studio is open.
   pistol, Bull .44 revolver, Wasp SMG, Breacher 12 shotgun, Vanta AR
   rifle and the scoped Longbow .308; and frag grenades. Buy them at the
   gun store (**W** on the map; press **E** at the counter), or find them
-  glowing in the parks. You start with $2,500.
+  glowing in the parks. You start with $2,500, and the weapons you own
+  are saved.
   - **1-9, 0** pick a weapon, **Q** next weapon, **X** put it away
   - **Left click** shoot / swing / throw (hold for automatic guns)
   - **Right click** aim: the camera goes over your shoulder and zooms in,
@@ -94,6 +95,41 @@ Studio for you, live, while Studio is open.
     sight of every officer, car and the helicopter (go indoors to hide
     from it): the stars blink grey and a green bar fills under them. When
     it's full you're in the clear.
+
+- **Money, cars and heists (your progress is saved).**
+  - **Cash and the bank.** The green number top right is the cash you
+    carry; under it is your **bank** balance. The hospital bill and police
+    fines only come out of your cash, so pay money in at a bank teller or a
+    cash machine (outside every bank, inside convenience stores). Shops use
+    your cash first and take the rest by card.
+  - **Rank.** Heists, robberies and losing the police earn **rep**. Rep
+    ranks you up (the gold badge under your money), from *Nobody* up to
+    *Legend of Palmhaven*. Better cars need a higher rank.
+  - **Buying cars.** Go to the car dealership on Auto Row and press **E**
+    at a sales desk. Pick a car, spin through the paint colours, buy it,
+    and it's parked outside. It's yours for good.
+  - **Your garage: press P.** See your rank and career stats, and call any
+    car you own: it's dropped off on a road near you (one out at a time,
+    and only you can drive it). If it gets blown up, the insurance brings
+    it back for $750. Sell cars back at the dealership for half price.
+  - **Robbing the bank.** Walk behind the teller counter to the vault and
+    hold **E** to start the drill. The alarm goes off (3 stars), guards
+    come running and patrol cars block the street outside. Stay near the
+    drill until it's through, then grab the cash trolleys (and crack the
+    safe deposit boxes). Hang around too long and it's 4 stars.
+  - **Jewelry and watch stores.** Hold **E** at a display case to smash it
+    and grab what's inside (2 stars). **Convenience stores:** empty the
+    till (1 star).
+  - **Getting paid.** Loot goes in the bag on your back. You only get the
+    money once the **police lose you**. Die and half of it spills on the
+    ground; get arrested and the police keep it. Robbed places reopen
+    after a few minutes. All the numbers are in `src/shared/Economy.luau`.
+  - **Saving.** Your cash, bank, weapons and ammo, cars, rank and stats
+    are saved when you leave and every 90 seconds. To test saving in
+    Studio, the game has to be published to Roblox and **Home → Game
+    Settings → Security → Enable Studio Access to API Services** must be
+    on. Without it everything still works, it just isn't kept (the screen
+    says "Saving off").
 
 > The city only appears **after you press Play**. In edit mode you'll still
 > see an empty baseplate. That's normal.

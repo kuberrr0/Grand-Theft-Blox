@@ -1,6 +1,6 @@
 -- Starts everything when the game runs: builds the city, then adds
--- people, parked cars, AI traffic, weapons and health, the wanted system
--- and the police.
+-- people, parked cars, AI traffic, weapons and health, the wanted system,
+-- the police, and money and progress (saving, the bank, cars, heists).
 
 local Players = game:GetService("Players")
 local PhysicsService = game:GetService("PhysicsService")
@@ -20,6 +20,17 @@ local Guns = require(Server.Combat.Guns)
 local Shops = require(Server.Combat.Shops)
 local Pickups = require(Server.Combat.Pickups)
 local Dispatch = require(Server.Police.Dispatch)
+local Net = require(Server.Economy.Net)
+local Progress = require(Server.Economy.Progress)
+local Career = require(Server.Economy.Career)
+local Banking = require(Server.Economy.Banking)
+local Garage = require(Server.Economy.Garage)
+local Heists = require(Server.Economy.Heists)
+
+-- Start loading everyone's saves straight away, while the city builds
+Net.start()
+Progress.start()
+Career.start()
 
 -- Collision rules: cars drive "through" people and street props so the
 -- game can knock them over itself instead of the car just stopping dead.
@@ -57,6 +68,9 @@ Pedestrians.start(city)
 Vehicles.start(city)
 Traffic.start(city)
 Dispatch.start(city)
+Banking.start()
+Garage.start()
+Heists.start()
 
 -- people who go down sometimes drop a little cash
 local dropRng = Random.new()

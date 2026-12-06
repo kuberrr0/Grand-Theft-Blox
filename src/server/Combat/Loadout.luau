@@ -1,8 +1,10 @@
 -- What each player carries: their weapons, the ammo for each, which one
--- is in their hand, and their cash.
+-- is in their hand, their cash, and the money they keep in the bank.
+-- All of it is saved between visits (Economy/Progress).
 --
 -- Your screen reads it from attributes on your player:
---   Cash      money
+--   Cash      money in your pocket (the hospital and the police take from this)
+--   Bank      money in the bank (safe; buying things uses it once cash runs out)
 --   Loadout   a short text listing weapons and ammo (JSON)
 --   Equipped  the weapon in your hand
 
@@ -11,9 +13,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
 local Weapons = require(Shared:WaitForChild("Weapons"))
 local WeaponModels = require(script.Parent.WeaponModels)
+local Progress = require(script.Parent.Parent.Economy.Progress)
 
 local Loadout = {}
 
@@ -23,6 +25,7 @@ export type State = {
 	reserve: { [string]: number },
 	equipped: string,
 	cash: number,
+	bank: number,
 }
 
 local states: { [Player]: State } = {}
@@ -41,6 +44,7 @@ local function publish(player: Player)
 	player:SetAttribute("Loadout", HttpService:JSONEncode(list))
 	player:SetAttribute("Equipped", s.equipped)
 	player:SetAttribute("Cash", s.cash)
+	player:SetAttribute("Bank", s.bank)
 end
 Loadout.publish = publish
 
@@ -61,15 +65,49 @@ function Loadout.addCash(player: Player, amount: number)
 	end
 end
 
--- Take money if they have enough. Returns true if paid.
+function Loadout.bank(player: Player): number
+	local s = states[player]
+	return if s then s.bank else 0
+end
+
+-- Cash plus the bank: what they can afford
+function Loadout.wealth(player: Player): number
+	local s = states[player]
+	return if s then s.cash + s.bank else 0
+end
+
+-- Take money if they have enough: cash first, then the rest by card from
+-- the bank. Returns true if paid.
 function Loadout.spend(player: Player, amount: number): boolean
 	local s = states[player]
-	if not s or s.cash < amount then
+	amount = math.max(0, math.floor(amount))
+	if not s or s.cash + s.bank < amount then
 		return false
 	end
-	s.cash -= amount
+	local fromCash = math.min(s.cash, amount)
+	s.cash -= fromCash
+	s.bank -= amount - fromCash
 	publish(player)
 	return true
+end
+
+-- Move money between your pocket and the bank. A positive amount pays in,
+-- a negative one takes out. Returns how much actually moved.
+function Loadout.transfer(player: Player, amount: number): number
+	local s = states[player]
+	if not s then
+		return 0
+	end
+	amount = math.floor(amount)
+	if amount > 0 then
+		amount = math.min(amount, s.cash)
+	else
+		amount = -math.min(-amount, s.bank)
+	end
+	s.cash -= amount
+	s.bank += amount
+	publish(player)
+	return amount
 end
 
 -- Make sure the Tool for a weapon is in their backpack (or hand)
@@ -252,13 +290,31 @@ end
 
 function Loadout.start()
 	local function added(player: Player)
-		states[player] = {
+		-- what they had last time (waits for their save to load)
+		local saved = Progress.load(player)
+		if not player.Parent then
+			return
+		end
+		local s: State = {
 			owned = { Fists = true },
 			mag = {},
 			reserve = {},
 			equipped = "Fists",
-			cash = Config.Combat.StartingCash,
+			cash = saved.cash,
+			bank = saved.bank,
 		}
+		for id, w in saved.weapons do
+			local def = Weapons.get(id)
+			if def then
+				s.owned[id] = true
+				if def.Class ~= "melee" then
+					local most = if def.Class == "throwable" then def.Reserve else def.Mag
+					s.mag[id] = math.clamp(math.floor(w.mag), 0, most)
+					s.reserve[id] = math.clamp(math.floor(w.reserve), 0, def.Reserve)
+				end
+			end
+		end
+		states[player] = s
 		publish(player)
 		player.CharacterAdded:Connect(function(character)
 			onCharacter(player, character)
@@ -269,10 +325,29 @@ function Loadout.start()
 	end
 	Players.PlayerAdded:Connect(added)
 	for _, player in Players:GetPlayers() do
-		added(player)
+		task.spawn(added, player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
+		-- copy everything into the save before it's gone
+		Progress.collect(player)
 		states[player] = nil
+	end)
+
+	-- what goes in the save
+	Progress.onCollect(function(player, data)
+		local s = states[player]
+		if not s then
+			return
+		end
+		data.cash = s.cash
+		data.bank = s.bank
+		local weapons = {}
+		for id in s.owned do
+			if id ~= "Fists" then
+				weapons[id] = { mag = s.mag[id] or 0, reserve = s.reserve[id] or 0 }
+			end
+		end
+		data.weapons = weapons
 	end)
 end
 

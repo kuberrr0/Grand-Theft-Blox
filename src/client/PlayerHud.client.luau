@@ -152,11 +152,12 @@ local cashDelta = make("TextLabel", gui, {
 	Text = "",
 	ZIndex = 3,
 })
-local shownCash = player:GetAttribute("Cash") or Config.Combat.StartingCash
+local shownCash: number? = player:GetAttribute("Cash")
 local deltaToken = 0
 local function refreshCash()
 	local cash = player:GetAttribute("Cash") or 0
-	local diff = cash - shownCash
+	-- the first time (your save loading) just shows it, no "+$" pop
+	local diff = if shownCash then cash - shownCash else 0
 	shownCash = cash
 	cashLabel.Text = money(cash)
 	if diff ~= 0 then
