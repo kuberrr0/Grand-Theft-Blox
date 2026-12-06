@@ -91,7 +91,7 @@ local function clearTemplate()
 end
 
 local function setupLighting()
-	Lighting.ClockTime = Config.City.ClockTime
+	Lighting.ClockTime = Config.Time.StartHour -- DayNight moves it from here
 	Lighting.Brightness = 2.5
 	Lighting.OutdoorAmbient = Color3.fromRGB(140, 140, 150)
 	-- the light indoors, away from windows and lamps
@@ -349,18 +349,46 @@ local function buildLamp(position: Vector3, facing: Vector3)
 		Material = Enum.Material.Metal,
 		Anchored = false,
 	})
-	local lamp = makePart(model, {
-		Name = "Lamp",
-		Size = Vector3.new(1.8, 0.7, 3.2),
-		CFrame = arm.CFrame * CFrame.new(0, -0.5, -3),
-		Color = Color3.fromRGB(255, 240, 200),
-		Material = Enum.Material.Neon,
+	-- lamp head: a dark housing with the glowing lens underneath
+	local housing = makePart(model, {
+		Name = "Housing",
+		Size = Vector3.new(2.1, 0.5, 3.6),
+		CFrame = arm.CFrame * CFrame.new(0, -0.05, -3),
+		Color = Color3.fromRGB(50, 50, 55),
+		Material = Enum.Material.Metal,
 		Anchored = false,
 	})
-	local light = Instance.new("PointLight")
-	light.Range = 40
-	light.Brightness = 0.8
-	light.Parent = lamp
+	local lamp = makePart(model, {
+		Name = "Lamp",
+		Size = Vector3.new(1.7, 0.3, 3.1),
+		CFrame = arm.CFrame * CFrame.new(0, -0.4, -3),
+		Color = Color3.fromRGB(205, 205, 195),
+		Material = Enum.Material.Glass,
+		Anchored = false,
+		CanCollide = false,
+	})
+	-- Off by day. Each player's screen switches them on at dusk
+	-- (Client/DayNight), one street at a time.
+	local glow = Instance.new("PointLight")
+	glow.Name = "Glow"
+	glow.Range = 26
+	glow.Brightness = 0.6
+	glow.Color = Color3.fromRGB(255, 205, 140)
+	glow.Shadows = false
+	glow.Enabled = false
+	glow.Parent = lamp
+	local pool = Instance.new("SpotLight")
+	pool.Name = "Pool"
+	pool.Face = Enum.NormalId.Bottom
+	pool.Angle = 115
+	pool.Range = 48
+	pool.Brightness = 2.2
+	pool.Color = Color3.fromRGB(255, 200, 135)
+	pool.Shadows = false
+	pool.Enabled = false
+	pool.Parent = lamp
+	lamp:AddTag("StreetLight")
+	weld(pole, housing)
 	weld(pole, arm)
 	weld(pole, lamp)
 	model.PrimaryPart = pole
@@ -410,6 +438,7 @@ function CityBuilder.breakProp(model: Model, push: Vector3): boolean
 		return false
 	end
 	data.broken = true
+	model:SetAttribute("Broken", true) -- its light goes out
 	local primary = model.PrimaryPart :: BasePart
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
@@ -438,6 +467,7 @@ function CityBuilder.breakProp(model: Model, push: Vector3): boolean
 			end
 		end
 		data.broken = false
+		model:SetAttribute("Broken", nil)
 	end)
 	return true
 end
