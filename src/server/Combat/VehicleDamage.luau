@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Damage = require(script.Parent.Damage)
+local Seats = require(script.Parent.Parent.Seats)
 
 local VehicleDamage = {}
 
@@ -89,9 +90,7 @@ local function wreck(model: Model, attacker: Player | Model | nil)
 	-- throw everyone out
 	local seat = model:FindFirstChild("DriverSeat") :: VehicleSeat?
 	if seat and seat.Occupant then
-		local occupant = seat.Occupant
-		occupant.Sit = false
-		occupant.Jump = true
+		Seats.eject(seat.Occupant)
 	end
 
 	-- the bang

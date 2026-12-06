@@ -112,23 +112,30 @@ function Shops.start()
 		return a, b
 	end
 
-	-- the gun store counter
-	for _, room in Places.rooms("GunShop") do
+	-- the gun store counter (in the city and in the towns out on the island)
+	Places.onRoom("GunShop", function(room)
 		local part = promptPart(room.model, room.cf * CFrame.new(-3, 3.2, -7.4), "ShopCounter")
 		table.insert(counters, part)
+		part.Destroying:Connect(function()
+			local i = table.find(counters, part)
+			if i then
+				table.remove(counters, i)
+			end
+		end)
 		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText = "Browse"
+		prompt.ActionText = "Browse guns"
 		prompt.ObjectText = room.name
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
 		prompt.HoldDuration = 0
-		prompt.MaxActivationDistance = 10
+		prompt.MaxActivationDistance = 12
 		prompt.RequiresLineOfSight = false
 		prompt:SetAttribute("Shop", "Guns")
 		prompt.Parent = part
-	end
+	end)
 
 	-- the hospital front desk
-	for _, room in Places.rooms("Hospital") do
+	Places.onRoom("Hospital", function(room)
 		local part = promptPart(room.model, room.cf * CFrame.new(0, 3.2, -4.6), "FrontDesk")
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Get treated ($" .. Weapons.HealPrice .. ")"
@@ -155,7 +162,7 @@ function Shops.start()
 				Wanted.notify(player, "Not enough cash")
 			end
 		end)
-	end
+	end)
 end
 
 return Shops
