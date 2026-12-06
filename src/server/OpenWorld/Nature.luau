@@ -1,7 +1,9 @@
--- Trees, cacti, bushes, boulders and other wild things, scattered over the
--- island to suit each biome: tall pines in the forest and up the mountains,
--- cypress trees standing in the bayou water, saguaro cacti in the desert,
--- palms along the beaches, oaks dotted over the farm country.
+-- Trees, cacti, bushes, boulders and other wild things, planted only in
+-- the forests, groves and patches drawn by hand in Shared/WorldDesign
+-- (Design.Vegetation): tall pines in Timberline, cypress standing in the
+-- bayou water, cacti in the desert, palms along the beaches, oaks around
+-- the farms. Once baked into the place, each one is a plain model you can
+-- move or delete in Studio.
 --
 -- Each 256-stud square is planted right after its terrain is made, so
 -- every plant sits exactly on the ground (we look down at the real terrain
@@ -254,17 +256,43 @@ local function lilyPads(parent: Instance, rng: Random, pos: Vector3)
 	end
 end
 
--- How many of each thing per 256 x 256 square, by biome -------------------------------
-
-local PLAN = {
-	Meadow = { { "oak", 5 }, { "birch", 2 }, { "bush", 8 } },
-	Farmland = { { "oak", 3 }, { "bush", 3 }, { "hay", 4 } },
-	Forest = { { "pine", 20 }, { "fir", 8 }, { "birch", 3 }, { "bush", 5 }, { "boulder", 1 } },
-	Mountains = { { "pine", 9 }, { "fir", 6 }, { "boulder", 4 } },
-	Desert = { { "cactus", 8 }, { "dry", 5 }, { "dead", 1 }, { "boulder", 2 } },
-	Swamp = { { "cypress", 13 }, { "dead", 3 }, { "lily", 6 }, { "reedbush", 6 } },
-	Beach = { { "palm", 5 } },
+-- Where things grow comes from the hand-drawn patches in WorldDesign
+local Design = require(Shared:WaitForChild("WorldDesign"))
+local KIND_ORDER = {
+	"pine",
+	"fir",
+	"birch",
+	"oak",
+	"bush",
+	"palm",
+	"cactus",
+	"dry",
+	"dead",
+	"cypress",
+	"lily",
+	"reedbush",
+	"hay",
+	"boulder",
 }
+
+-- The patch a spot is in (the one it's deepest inside), and how thick the
+-- planting is there (thinning out towards the patch's edge)
+local function patchAt(x: number, z: number): (any?, number)
+	local best, bestT = nil, 0
+	for _, patch in Design.Vegetation do
+		local dx, dz = x - patch.X, z - patch.Z
+		if math.abs(dx) < patch.R and math.abs(dz) < patch.R then
+			local t = 1 - math.sqrt(dx * dx + dz * dz) / patch.R
+			if t > bestT then
+				best, bestT = patch, t
+			end
+		end
+	end
+	if not best then
+		return nil, 0
+	end
+	return best, math.min(1, bestT / 0.3)
+end
 
 local terrain: Terrain
 
@@ -394,22 +422,21 @@ function Nature.plantSquare(x0: number, z0: number, size: number)
 	local rng = Random.new(Config.World.Seed * 100003 + math.floor(x0 / size) * 7919 + math.floor(z0 / size))
 	local model = Instance.new("Model")
 	model.Name = string.format("Nature_%d_%d", x0, z0)
-	-- a pass at 4 x 4 spots in the square, so mixed biome edges get both
+	-- a pass at 4 x 4 spots in the square, so patch edges thin out nicely
 	local cell = size / 4
 	for i = 0, 3 do
 		for j = 0, 3 do
 			local sx, sz = x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell
-			local biome = WorldMap.biomeAt(sx, sz)
-			local coast = WorldMap.coastDistance(sx, sz)
-			if coast < 0 then
+			local patch, thickness = patchAt(sx, sz)
+			if not patch or WorldMap.coastDistance(sx, sz) < 0 then
 				continue
 			end
-			local plan = PLAN[biome]
-			if coast < 260 and biome ~= "Swamp" and biome ~= "Mountains" then
-				plan = PLAN.Beach
-			end
-			for _, entry in plan do
-				local expected = entry[2] * density / 16
+			for _, kind in KIND_ORDER do
+				local per = patch.Mix[kind]
+				if not per then
+					continue
+				end
+				local expected = per * density * thickness / 16
 				local count = math.floor(expected)
 				if rng:NextNumber() < expected - count then
 					count += 1
@@ -418,7 +445,7 @@ function Nature.plantSquare(x0: number, z0: number, size: number)
 					plant(
 						model,
 						rng,
-						entry[1],
+						kind,
 						sx + rng:NextNumber(-cell / 2, cell / 2),
 						sz + rng:NextNumber(-cell / 2, cell / 2)
 					)

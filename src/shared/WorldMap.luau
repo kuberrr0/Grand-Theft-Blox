@@ -11,6 +11,7 @@
 -- island (about 15,000 studs across) is roughly 5 km wide.
 
 local Config = require(script.Parent.Config)
+local Design = require(script.Parent.WorldDesign)
 
 local WorldMap = {}
 
@@ -20,9 +21,8 @@ WorldMap.Sea = -4 -- sea level (the city sits at 0)
 WorldMap.SnowLine = 950
 
 local SEA = WorldMap.Sea
-local noise = math.noise
-local abs, sqrt, exp, min, max, floor = math.abs, math.sqrt, math.exp, math.min, math.max, math.floor
-local atan2, rad = math.atan2, math.rad
+local abs, sqrt, min, max, floor = math.abs, math.sqrt, math.min, math.max, math.floor
+local rad = math.rad
 
 -- The city's grass square (see CityBuilder): the world blends into it
 local CITY_SPAN = Config.City.BlocksPerSide * Config.City.BlockSize
@@ -46,43 +46,148 @@ local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
 
-local SEED = (W.Seed % 997) * 1.618
-
--- Layered noise, roughly -1..1
-local function fbm(x: number, z: number, octaves: number, salt: number): number
-	local total, amp, freq, norm = 0, 1, 1, 0
-	for _ = 1, octaves do
-		total += noise(x * freq, z * freq, salt + SEED) * amp
-		norm += amp
-		amp *= 0.5
-		freq *= 2.03
-	end
-	return total / norm * 1.6
-end
-WorldMap.fbm = fbm
-
--- Sharp mountain ridges, 0..1
-local function ridged(x: number, z: number, octaves: number, salt: number): number
-	local total, amp, freq, norm = 0, 1, 1, 0
-	local weight = 1
-	for _ = 1, octaves do
-		local n = 1 - abs(noise(x * freq, z * freq, salt + SEED) * 1.6)
-		n = clamp01(n)
-		n *= n
-		total += n * amp * weight
-		weight = clamp01(n * 1.4)
-		norm += amp
-		amp *= 0.5
-		freq *= 2.1
-	end
-	return total / norm
-end
-
+-- A fixed pattern (not random) used to blend materials at region borders
 local function hash(x: number, z: number): number
-	local h = math.sin(x * 12.9898 + z * 78.233 + SEED) * 43758.5453
+	local h = math.sin(x * 12.9898 + z * 78.233) * 43758.5453
 	return h - floor(h)
 end
 WorldMap.hash = hash
+
+-- Outlines (the coast, region borders): smoothed closed curves, with
+-- lookup tables so "how far inside am I?" is quick to answer
+local CELL, ROW = 256, 64
+
+type Outline = {
+	segs: { number }, -- ax, az, bx, bz for each segment
+	cells: { [number]: { number } }, -- segment numbers near each 256 cell
+	rows: { [number]: { number } }, -- segment numbers crossing each 64-stud row
+	reach: number,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+}
+
+local function cellKey(i: number, j: number): number
+	return (i + 1024) * 4096 + (j + 1024)
+end
+
+-- Catmull-Rom through the points (closed loop), `steps` pieces per span
+local function smoothLoop(points: { { number } }, steps: number): { { number } }
+	local n = #points
+	local out = {}
+	for i = 1, n do
+		local p0, p1 = points[(i - 2) % n + 1], points[i]
+		local p2, p3 = points[i % n + 1], points[(i + 1) % n + 1]
+		for k = 0, steps - 1 do
+			local t = k / steps
+			local t2, t3 = t * t, t * t * t
+			local x = 0.5
+				* (
+					2 * p1[1]
+					+ (-p0[1] + p2[1]) * t
+					+ (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
+					+ (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
+				)
+			local z = 0.5
+				* (
+					2 * p1[2]
+					+ (-p0[2] + p2[2]) * t
+					+ (2 * p0[2] - 5 * p1[2] + 4 * p2[2] - p3[2]) * t2
+					+ (-p0[2] + 3 * p1[2] - 3 * p2[2] + p3[2]) * t3
+				)
+			table.insert(out, { x, z })
+		end
+	end
+	return out
+end
+
+local function makeOutline(points: { { number } }, reach: number, steps: number): Outline
+	local pts = if steps > 1 then smoothLoop(points, steps) else points
+	local o: Outline = {
+		segs = {},
+		cells = {},
+		rows = {},
+		reach = reach,
+		x0 = math.huge,
+		z0 = math.huge,
+		x1 = -math.huge,
+		z1 = -math.huge,
+	}
+	local n = #pts
+	for i = 1, n do
+		local a, b = pts[i], pts[i % n + 1]
+		local ax, az, bx, bz = a[1], a[2], b[1], b[2]
+		table.insert(o.segs, ax)
+		table.insert(o.segs, az)
+		table.insert(o.segs, bx)
+		table.insert(o.segs, bz)
+		local id = #o.segs - 3
+		o.x0, o.z0 = min(o.x0, ax), min(o.z0, az)
+		o.x1, o.z1 = max(o.x1, ax), max(o.z1, az)
+		for ci = floor((min(ax, bx) - reach) / CELL), floor((max(ax, bx) + reach) / CELL) do
+			for cj = floor((min(az, bz) - reach) / CELL), floor((max(az, bz) + reach) / CELL) do
+				local k = cellKey(ci, cj)
+				local list = o.cells[k]
+				if not list then
+					list = {}
+					o.cells[k] = list
+				end
+				table.insert(list, id)
+			end
+		end
+		for r = floor(min(az, bz) / ROW), floor(max(az, bz) / ROW) do
+			local list = o.rows[r]
+			if not list then
+				list = {}
+				o.rows[r] = list
+			end
+			table.insert(list, id)
+		end
+	end
+	return o
+end
+
+-- How far inside the outline a point is (negative outside), up to `reach`
+local function insideDistance(o: Outline, x: number, z: number): number
+	local reach = o.reach
+	if x < o.x0 - reach or x > o.x1 + reach or z < o.z0 - reach or z > o.z1 + reach then
+		return -reach
+	end
+	local segs = o.segs
+	-- inside? (count crossings of a line running east from the point)
+	local inside = false
+	local row = o.rows[floor(z / ROW)]
+	if row then
+		for _, id in row do
+			local ax, az, bx, bz = segs[id], segs[id + 1], segs[id + 2], segs[id + 3]
+			if (az > z) ~= (bz > z) then
+				local cx = ax + (z - az) * (bx - ax) / (bz - az)
+				if x < cx then
+					inside = not inside
+				end
+			end
+		end
+	end
+	-- distance to the nearest piece of the outline
+	local best = reach
+	local near = o.cells[cellKey(floor(x / CELL), floor(z / CELL))]
+	if near then
+		for _, id in near do
+			local ax, az = segs[id], segs[id + 1]
+			local dx, dz = segs[id + 2] - ax, segs[id + 3] - az
+			local len2 = dx * dx + dz * dz
+			local t = if len2 > 0 then ((x - ax) * dx + (z - az) * dz) / len2 else 0
+			t = if t < 0 then 0 elseif t > 1 then 1 else t
+			local px, pz = ax + dx * t - x, az + dz * t - z
+			local d = sqrt(px * px + pz * pz)
+			if d < best then
+				best = d
+			end
+		end
+	end
+	return if inside then best else -best
+end
 
 -- Biomes ----------------------------------------------------------------------------
 
@@ -137,28 +242,8 @@ WorldMap.Biomes = {
 	},
 }
 
--- Inland biomes, each with a few "anchor" points. A spot belongs to the
--- biome of the nearest anchor (with wobbly, blended borders).
-local ANCHORS = {
-	{ "Meadow", 0, 0 },
-	{ "Meadow", -1500, -900 },
-	{ "Farmland", 400, -2900 },
-	{ "Farmland", 3700, -3300 },
-	{ "Farmland", 2300, -1500 },
-	{ "Forest", -4300, -900 },
-	{ "Forest", -3500, -3400 },
-	{ "Forest", -5900, 500 },
-	{ "Forest", -1900, -2300 },
-	{ "Mountains", -1300, -6200 },
-	{ "Mountains", 1700, -6000 },
-	{ "Mountains", -4300, -5900 },
-	{ "Mountains", 4300, -5400 },
-	{ "Desert", 4800, 300 },
-	{ "Desert", 3300, 2400 },
-	{ "Desert", 6000, -1700 },
-	{ "Swamp", -2900, 1900 },
-	{ "Swamp", -4700, 2500 },
-}
+-- Inland regions, drawn by hand in WorldDesign. Anything outside them is
+-- the Palmhaven Outskirts (Meadow).
 local BIOME_ORDER = { "Meadow", "Farmland", "Forest", "Mountains", "Desert", "Swamp" }
 local BIOME_INDEX = {}
 for i, name in BIOME_ORDER do
@@ -166,60 +251,46 @@ for i, name in BIOME_ORDER do
 end
 WorldMap.BiomeOrder = BIOME_ORDER
 
--- The coast: how far the shore is from the city in each direction
--- (degrees: 0 = south, 90 = east, 180 = north, 270 = west)
-local COAST = {
-	{ 0, 1450 },
-	{ 20, 1700 },
-	{ 45, 4300 },
-	{ 70, 6300 },
-	{ 100, 7200 },
-	{ 135, 7500 },
-	{ 180, 7600 },
-	{ 225, 7500 },
-	{ 260, 7100 },
-	{ 290, 6300 },
-	{ 315, 4600 },
-	{ 335, 2600 },
-	{ 350, 1700 },
-	{ 360, 1450 },
-}
-
-local function coastRadius(angle: number): number
-	for i = 1, #COAST - 1 do
-		local a, b = COAST[i], COAST[i + 1]
-		if angle <= b[1] then
-			local t = (angle - a[1]) / (b[1] - a[1])
-			t = (1 - math.cos(t * math.pi)) / 2
-			return lerp(a[2], b[2], t)
-		end
-	end
-	return COAST[1][2]
+local BLEND = 280 -- how wide the soft edge between two regions is
+local REGIONS: { { index: number, outline: Outline } } = {}
+for name, points in Design.Regions do
+	table.insert(REGIONS, { index = BIOME_INDEX[name], outline = makeOutline(points, BLEND, 5) })
 end
+local BASE = table.create(#BIOME_ORDER, 0)
+for i, name in BIOME_ORDER do
+	BASE[i] = Design.BaseHeight[name]
+end
+
+-- The coast, from the hand-drawn outline (out to 1600 studs either side)
+local COAST = makeOutline(Design.Coast, 1600, 6)
 
 -- How far inland a point is (negative = out at sea)
 function WorldMap.coastDistance(x: number, z: number): number
-	local r = sqrt(x * x + z * z)
-	local angle = math.deg(atan2(x, z)) % 360
-	local ux, uz = x / max(r, 1), z / max(r, 1)
-	-- a ragged shoreline: bays and headlands
-	local base = coastRadius(angle)
-	local wobble = noise(ux * 3.1, uz * 3.1, 7.3 + SEED) * 520 + noise(ux * 11, uz * 11, 3.7 + SEED) * 140
-	-- keep the shore by the city fairly even, so the beach is right there
-	wobble *= 0.3 + 0.7 * smooth(1500, 4000, base)
-	return base + wobble - r
+	return insideDistance(COAST, x, z)
 end
 
 -- Lakes, the river and the offshore island -----------------------------------------
 
-WorldMap.Lakes = {
-	{ Name = "Mirror Lake", X = -5200, Z = -2300, R = 520, Level = 40 },
-	{ Name = "Glacier Tarn", X = 600, Z = -6700, R = 260, Level = 0 }, -- level set from the ground
-}
+-- Lakes (from WorldDesign): X, Z is the middle of the first lobe, R the
+-- reach of the whole lake from there
+WorldMap.Lakes = {}
+for _, lake in Design.Lakes do
+	local first = lake.Lobes[1]
+	local reach = 0
+	for _, lobe in lake.Lobes do
+		reach = max(reach, sqrt((lobe[1] - first[1]) ^ 2 + (lobe[2] - first[2]) ^ 2) + lobe[3])
+	end
+	table.insert(WorldMap.Lakes, {
+		Name = lake.Name,
+		X = first[1],
+		Z = first[2],
+		R = reach,
+		Level = lake.Level,
+		Lobes = lake.Lobes,
+	})
+end
 
-WorldMap.Islands = {
-	{ Name = "Gull Rock", X = 1300, Z = 3300, R = 330, Height = 60 },
-}
+WorldMap.Islands = Design.Islands
 
 -- The Silverrun River runs from the mountains, down through the forest and
 -- the bayou, into the sea.
@@ -262,7 +333,7 @@ WorldMap.Towns = {
 		X = -300,
 		Z = -4700,
 		R = 280,
-		Level = 180,
+		Level = 130,
 		Rot = 0,
 	},
 	{ Id = "Harlow", Name = "Harlow", Kind = "Farm town", Biome = "Farmland", X = 3300, Z = -2700, R = 300, Rot = 0 },
@@ -626,71 +697,217 @@ function WorldMap.routeClearance(x: number, z: number): number
 	return best
 end
 
-local function biomeHeight(index: number, x: number, z: number): number
-	if index == 1 then -- Meadow
-		return 10 + fbm(x / 900, z / 900, 3, 1) * 16 + fbm(x / 160, z / 160, 2, 2) * 3
-	elseif index == 2 then -- Farmland: wide, gentle swells
-		return 22 + fbm(x / 1300, z / 1300, 3, 3) * 26 + fbm(x / 220, z / 220, 2, 4) * 2.5
-	elseif index == 3 then -- Forest: hills
-		local hills = fbm(x / 950, z / 950, 4, 5)
-		return 70 + hills * 80 + fbm(x / 200, z / 200, 3, 6) * 14
-	elseif index == 4 then -- Mountains
-		local r = ridged(x / 2300, z / 2300, 5, 7)
-		local bulk = fbm(x / 3000, z / 3000, 2, 8) * 0.5 + 0.5
-		return 220 + r * 1350 * (0.55 + 0.45 * bulk) + fbm(x / 140, z / 140, 2, 9) * 10
-	elseif index == 5 then -- Desert: dunes and flat-topped mesas
-		local dunes = abs(noise(x / 340 + noise(x / 900, z / 900, 10.5 + SEED), z / 520, 11 + SEED)) * 14
-		local m = fbm(x / 900, z / 900, 3, 12)
-		local mesa = smooth(0.32, 0.38, m) * 110 + smooth(0.55, 0.6, m) * 60
-		if mesa > 0 then
-			mesa *= smooth(90, 380, WorldMap.routeClearance(x, z))
-		end
-		return 18 + fbm(x / 1500, z / 1500, 2, 13) * 18 + dunes + mesa
-	else -- Swamp: just above and below the water
-		return SEA + 1 + fbm(x / 260, z / 260, 3, 14) * 6 + fbm(x / 60, z / 60, 2, 15) * 1.2
+-- Landforms (all from WorldDesign) --------------------------------------------------
+
+local function bump(s: number): number
+	-- a smooth, rounded rise: 1 in the middle, 0 at the edge
+	if s >= 1 then
+		return 0
 	end
+	local t = 1 - s * s
+	return t * t
+end
+
+type Seg = { ax: number, az: number, bx: number, bz: number, ha: number, hb: number, w: number }
+local RIDGE_SEGS: { Seg } = {}
+local RIDGE_BOX = { x0 = math.huge, z0 = math.huge, x1 = -math.huge, z1 = -math.huge }
+for _, ridge in Design.Ridges do
+	local pts = ridge.Points
+	for i = 1, #pts - 1 do
+		local a, b = pts[i], pts[i + 1]
+		table.insert(RIDGE_SEGS, { ax = a[1], az = a[2], bx = b[1], bz = b[2], ha = a[3], hb = b[3], w = ridge.Width })
+		for _, p in { a, b } do
+			RIDGE_BOX.x0 = min(RIDGE_BOX.x0, p[1] - ridge.Width)
+			RIDGE_BOX.z0 = min(RIDGE_BOX.z0, p[2] - ridge.Width)
+			RIDGE_BOX.x1 = max(RIDGE_BOX.x1, p[1] + ridge.Width)
+			RIDGE_BOX.z1 = max(RIDGE_BOX.z1, p[2] + ridge.Width)
+		end
+	end
+end
+for _, peak in Design.Peaks do
+	RIDGE_BOX.x0 = min(RIDGE_BOX.x0, peak.X - peak.R)
+	RIDGE_BOX.z0 = min(RIDGE_BOX.z0, peak.Z - peak.R)
+	RIDGE_BOX.x1 = max(RIDGE_BOX.x1, peak.X + peak.R)
+	RIDGE_BOX.z1 = max(RIDGE_BOX.z1, peak.Z + peak.R)
+end
+
+-- The mountains: the highest ridge or peak over this spot
+local function mountains(x: number, z: number): number
+	if x < RIDGE_BOX.x0 or x > RIDGE_BOX.x1 or z < RIDGE_BOX.z0 or z > RIDGE_BOX.z1 then
+		return 0
+	end
+	local h = 0
+	for _, sg in RIDGE_SEGS do
+		local dx, dz = sg.bx - sg.ax, sg.bz - sg.az
+		local len2 = dx * dx + dz * dz
+		local t = ((x - sg.ax) * dx + (z - sg.az) * dz) / len2
+		t = if t < 0 then 0 elseif t > 1 then 1 else t
+		local px, pz = sg.ax + dx * t - x, sg.az + dz * t - z
+		local s = sqrt(px * px + pz * pz) / sg.w
+		if s < 1 then
+			-- a sharp crest with slopes that ease out at the bottom
+			local v = (sg.ha + (sg.hb - sg.ha) * t) * (1 - s) ^ 1.6
+			if v > h then
+				h = v
+			end
+		end
+	end
+	for _, peak in Design.Peaks do
+		local dx, dz = x - peak.X, z - peak.Z
+		local s = sqrt(dx * dx + dz * dz) / peak.R
+		if s < 1 then
+			local v = peak.H * (1 - s) ^ 1.7
+			if v > h then
+				h = v
+			end
+		end
+	end
+	for _, basin in Design.Basins do
+		local dx, dz = x - basin.X, z - basin.Z
+		local s = sqrt(dx * dx + dz * dz) / basin.R
+		if s < 1 then
+			h -= basin.H * bump(s)
+		end
+	end
+	return h
+end
+
+local function hills(x: number, z: number): number
+	local h = 0
+	for _, hill in Design.Hills do
+		local dx, dz = x - hill.X, z - hill.Z
+		if abs(dx) < hill.R and abs(dz) < hill.R then
+			h += hill.H * bump(sqrt(dx * dx + dz * dz) / hill.R)
+		end
+	end
+	return h
+end
+
+-- Mesas, buttes and dunes (they keep clear of the roads)
+local function desertForms(x: number, z: number): number
+	local h = 0
+	for _, m in Design.Mesas do
+		local dx, dz = x - m.X, z - m.Z
+		local reach = max(m.RX, m.RZ) * 1.7
+		if abs(dx) < reach and abs(dz) < reach then
+			local a = rad(m.Rot)
+			local c, sn = math.cos(a), math.sin(a)
+			local lx, lz = dx * c - dz * sn, dx * sn + dz * c
+			local e = sqrt((lx / m.RX) ^ 2 + (lz / m.RZ) ^ 2)
+			local edge = 28 / min(m.RX, m.RZ)
+			-- flat top, steep cliff, then a skirt of fallen rock
+			local v = m.H * (1 - smooth(1 - edge, 1 + edge, e)) + m.H * 0.18 * (1 - smooth(1, 1.65, e))
+			h = max(h, v)
+		end
+	end
+	for _, f in Design.Dunes do
+		local dx, dz = x - f.X, z - f.Z
+		local reach = max(f.W, f.D) * 0.75
+		if abs(dx) < reach and abs(dz) < reach then
+			local a = rad(f.Rot)
+			local c, sn = math.cos(a), math.sin(a)
+			local u, v = dx * c - dz * sn, dx * sn + dz * c
+			local env = (1 - smooth(0.65, 1, abs(u) / (f.W / 2))) * (1 - smooth(0.65, 1, abs(v) / (f.D / 2)))
+			if env > 0 then
+				-- rows of dunes, gently bending, with a long gentle side and a steep side
+				local phase = (v + math.sin(u / 310) * 70) / f.Spacing
+				local p = phase - floor(phase)
+				local profile = if p < 0.72 then p / 0.72 else (1 - p) / 0.28
+				profile = profile * profile * (3 - 2 * profile)
+				h += f.H * profile * env * (0.8 + 0.2 * math.sin(u / 520))
+			end
+		end
+	end
+	if h > 0 then
+		h *= smooth(90, 380, WorldMap.routeClearance(x, z))
+	end
+	return h
+end
+
+local function bayou(x: number, z: number): number
+	local h = 0
+	for _, pool in Design.Pools do
+		local dx, dz = x - pool.X, z - pool.Z
+		if abs(dx) < pool.R and abs(dz) < pool.R then
+			h -= 6 * bump(sqrt(dx * dx + dz * dz) / pool.R)
+		end
+	end
+	for _, ch in Design.Channels do
+		local pts = ch.Points
+		local half = ch.Width / 2 + 30
+		for i = 1, #pts - 1 do
+			local ax, az = pts[i][1], pts[i][2]
+			local dx, dz = pts[i + 1][1] - ax, pts[i + 1][2] - az
+			if
+				x > min(ax, ax + dx) - half
+				and x < max(ax, ax + dx) + half
+				and z > min(az, az + dz) - half
+				and z < max(az, az + dz) + half
+			then
+				local t = clamp01(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))
+				local px, pz = ax + dx * t - x, az + dz * t - z
+				local d = sqrt(px * px + pz * pz)
+				h = min(h, -ch.Depth * (1 - smooth(ch.Width * 0.3, half, d)))
+			end
+		end
+	end
+	for _, m in Design.Hummocks do
+		local dx, dz = x - m.X, z - m.Z
+		if abs(dx) < m.R and abs(dz) < m.R then
+			h += m.H * bump(sqrt(dx * dx + dz * dz) / m.R)
+		end
+	end
+	return h
 end
 
 local NB = #BIOME_ORDER
 local weights = table.create(NB, 0)
-local dists = table.create(#ANCHORS, 0)
 
--- Blend weights of each biome at a point. Returns the strongest biome too.
+-- How much each region counts at a point (soft at the borders). Returns
+-- the strongest region too.
 local function biomeWeights(x: number, z: number): number
-	local wx = x
-		+ noise(x / 3200, z / 3200, 21 + SEED) * 1500
-		+ noise(x / 900, z / 900, 22 + SEED) * 420
-		+ noise(x / 280, z / 280, 25 + SEED) * 110
-	local wz = z
-		+ noise(x / 3200, z / 3200, 23 + SEED) * 1500
-		+ noise(x / 900, z / 900, 24 + SEED) * 420
-		+ noise(x / 280, z / 280, 26 + SEED) * 110
 	for i = 1, NB do
 		weights[i] = 0
 	end
-	local best, bestD = 1, math.huge
-	for k, a in ANCHORS do
-		local dx, dz = wx - a[2], wz - a[3]
-		local d = sqrt(dx * dx + dz * dz)
-		dists[k] = d
-		if d < bestD then
-			bestD = d
-			best = BIOME_INDEX[a[1]]
-		end
-	end
 	local total = 0
-	for k, a in ANCHORS do
-		local w = exp(-(dists[k] - bestD) / 380)
-		local i = BIOME_INDEX[a[1]]
-		if w > weights[i] then
-			total += w - weights[i]
-			weights[i] = w
+	for _, region in REGIONS do
+		local d = insideDistance(region.outline, x, z)
+		if d > -BLEND then
+			local w = smooth(-BLEND, BLEND, d)
+			if w > weights[region.index] then
+				total += w - weights[region.index]
+				weights[region.index] = w
+			end
 		end
 	end
+	-- the outskirts fill whatever's left
+	if total < 1 then
+		weights[1] += 1 - total
+		total = 1
+	end
+	local best, bestW = 1, -1
 	for i = 1, NB do
 		weights[i] /= total
+		if weights[i] > bestW then
+			best, bestW = i, weights[i]
+		end
 	end
 	return best
+end
+
+local function biomeHeight(x: number, z: number): number
+	local h = 0
+	for i = 1, NB do
+		h += BASE[i] * weights[i]
+	end
+	h += mountains(x, z) + hills(x, z)
+	if weights[5] > 0 then
+		h += desertForms(x, z) * weights[5]
+	end
+	if weights[6] > 0 then
+		h += bayou(x, z) * weights[6]
+	end
+	return h
 end
 
 local function cityFlat(x: number, z: number): number
@@ -703,13 +920,7 @@ local padLevels: { [string]: number } = {}
 
 local function rawLand(x: number, z: number): (number, number)
 	local best = biomeWeights(x, z)
-	local h = 0
-	for i = 1, NB do
-		local w = weights[i]
-		if w > 0.002 then
-			h += biomeHeight(i, x, z) * w
-		end
-	end
+	local h = biomeHeight(x, z)
 	-- flatten into the city
 	local cf = cityFlat(x, z)
 	if cf > 0 then
@@ -776,13 +987,27 @@ function WorldMap.flatness(x: number, z: number): number
 	return f
 end
 
+-- How far outside a lake's shore a point is (negative = in the water)
+local function lakeEdge(lake, x: number, z: number): number
+	local dx, dz = x - lake.X, z - lake.Z
+	if abs(dx) > lake.R * 1.7 or abs(dz) > lake.R * 1.7 then
+		return lake.R
+	end
+	local e = math.huge
+	for _, lobe in lake.Lobes do
+		local lx, lz = x - lobe[1], z - lobe[2]
+		e = min(e, sqrt(lx * lx + lz * lz) - lobe[3])
+	end
+	return e
+end
+
 -- The natural ground: biomes, coast, lakes, islands and town pads.
 -- Returns height, biome index (or 0 for beach/sea) and coast distance.
 function WorldMap.ground(x: number, z: number): (number, number, number)
 	local coast = WorldMap.coastDistance(x, z)
 	if coast < -400 then
 		-- open sea: skip the land maths
-		local h = SEA - 3 - min(-coast * 0.09, 110) + fbm(x / 400, z / 400, 2, 30) * 4
+		local h = SEA - 3 - min(-coast * 0.09, 110)
 		for _, isl in WorldMap.Islands do
 			local dx, dz = x - isl.X, z - isl.Z
 			if dx * dx + dz * dz < (isl.R * 1.6) ^ 2 then
@@ -805,7 +1030,7 @@ function WorldMap.ground(x: number, z: number): (number, number, number)
 	end
 	if coast < 0 then
 		local depth = min(-coast * 0.09, 110)
-		h = SEA - 3 - depth + fbm(x / 400, z / 400, 2, 30) * 4
+		h = SEA - 3 - depth
 		best = 0
 	elseif coast < beachW then
 		local t = coast / beachW
@@ -823,13 +1048,13 @@ function WorldMap.ground(x: number, z: number): (number, number, number)
 		h = lerp(beachTop, h, t)
 	end
 
-	-- islands
+	-- islands: the land (and its hills) rising out of the sea
 	for _, isl in WorldMap.Islands do
 		local dx, dz = x - isl.X, z - isl.Z
 		local d = sqrt(dx * dx + dz * dz)
 		if d < isl.R * 1.6 then
 			local m = 1 - smooth(isl.R * 0.35, isl.R * 1.6, d)
-			local top = isl.Height * (0.75 + fbm(x / 120, z / 120, 2, 31) * 0.35)
+			local top = rawLand(x, z)
 			h = max(h, lerp(SEA - 30, top, m))
 			if m > 0.5 then
 				best = 4 -- rocky
@@ -839,14 +1064,14 @@ function WorldMap.ground(x: number, z: number): (number, number, number)
 
 	-- lakes: a bowl with raised banks
 	for k, lake in WorldMap.Lakes do
-		local dx, dz = x - lake.X, z - lake.Z
-		local d = sqrt(dx * dx + dz * dz) * (1 + noise(dx / 300, dz / 300, 40 + k) * 0.18)
-		if d < lake.R * 1.8 then
+		local e = lakeEdge(lake, x, z)
+		local bankW = lake.R * 0.6
+		if e < bankW then
 			local level = WorldMap.lakeLevel(k)
-			local bank = level + 3 + (d - lake.R) * 0.05
-			h = lerp(h, max(h, bank), 1 - smooth(lake.R, lake.R * 1.8, d))
-			if d < lake.R then
-				local depth = 34 * smooth(lake.R, lake.R * 0.35, d) + 2
+			local bank = level + 3 + max(e, 0) * 0.05
+			h = lerp(h, max(h, bank), 1 - smooth(0, bankW, e))
+			if e < 0 then
+				local depth = 34 * smooth(0, lake.R * 0.45, -e) + 2
 				h = min(h, level - depth)
 			end
 		end
@@ -884,9 +1109,7 @@ end
 -- Which lake (if any) a point is in, and its water level
 function WorldMap.lakeAt(x: number, z: number): number?
 	for k, lake in WorldMap.Lakes do
-		local dx, dz = x - lake.X, z - lake.Z
-		local d = sqrt(dx * dx + dz * dz) * (1 + noise(dx / 300, dz / 300, 40 + k) * 0.18)
-		if d < lake.R then
+		if lakeEdge(lake, x, z) < 0 then
 			return WorldMap.lakeLevel(k)
 		end
 	end
