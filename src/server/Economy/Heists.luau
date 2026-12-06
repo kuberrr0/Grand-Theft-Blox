@@ -801,10 +801,10 @@ local function setupJewelry(room: Util.Room, share: number)
 					if p.Transparency >= 1 then
 						continue
 					end
+					-- the case's glass top (one piece for the whole case), or
+					-- something small on display
 					local isGlassTop = p.Material == Enum.Material.Glass and p.Size.Y > 1 and p.Size.Y < 1.6
-					if isGlassTop then
-						hide(job, p) -- the whole case's glass top (once: hidden parts are skipped)
-					elseif p.Size.Magnitude < 2 then
+					if isGlassTop or p.Size.Magnitude < 2 then
 						hide(job, p)
 					end
 				end
