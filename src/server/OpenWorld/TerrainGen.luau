@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local WorldMap = require(Shared:WaitForChild("WorldMap"))
 local WorldPaths = require(Shared:WaitForChild("WorldPaths"))
+local Design = require(Shared:WaitForChild("WorldDesign"))
 
 local TerrainGen = {}
 
@@ -35,7 +36,7 @@ local floor, ceil, min, max, abs, sqrt = math.floor, math.ceil, math.min, math.m
 local noise = math.noise
 local smooth = WorldMap.smooth
 
-TerrainGen.Version = "world-1"
+TerrainGen.Version = "world-2-handmade"
 
 -- A fingerprint of everything that changes the land; saved terrain is only
 -- reused when it matches
@@ -91,21 +92,13 @@ end
 
 local BIOME_MATERIAL = {}
 
+-- Farm fields, from the list in WorldDesign (a grass strip round each)
+local CROPS = { wheat = M.Limestone, ploughed = M.CrackedLava, green = M.LeafyGrass }
 local function fieldMaterial(x: number, z: number): Enum.Material?
-	-- farm fields: big rectangles of crops, ploughed earth and pasture
-	local fx, fz = floor((x + 37) / 230), floor((z + 11) / 330)
-	local r = WorldMap.hash(fx, fz)
-	-- a strip of grass between fields
-	local lx, lz = (x + 37) % 230, (z + 11) % 330
-	if lx < 8 or lz < 8 then
-		return nil
-	end
-	if r < 0.28 then
-		return M.Limestone -- wheat
-	elseif r < 0.48 then
-		return M.CrackedLava -- ploughed
-	elseif r < 0.7 then
-		return M.LeafyGrass -- green crops
+	for _, f in Design.Fields do
+		if math.abs(x - f.X) < f.W / 2 - 6 and math.abs(z - f.Z) < f.D / 2 - 6 then
+			return CROPS[f.Crop]
+		end
 	end
 	return nil
 end
@@ -120,6 +113,7 @@ local function surfaceMaterial(
 	coast: number,
 	wet: boolean
 ): Enum.Material
+	-- a soft, fixed mottle so big grass and rock areas are not one flat colour
 	local n = noise(x / 90, z / 90, 3.3)
 	if wet then
 		if biome == 6 then
@@ -159,7 +153,7 @@ local function surfaceMaterial(
 		end
 		return if n > -0.05 then M.LeafyGrass else M.Grass
 	elseif biome == 4 then -- mountains
-		local snowLine = SNOW + noise(x / 300, z / 300, 9.1) * 120
+		local snowLine = SNOW
 		if h > snowLine then
 			if slope > 1.25 then
 				return M.Rock
@@ -268,18 +262,11 @@ local function buildChunk(sx0: number, sz0: number, cx: number, cz: number)
 			local slope = sqrt(gx * gx + gz * gz)
 			local coast = (cC[k00] * (1 - tx) + cC[k10] * tx) * (1 - tz)
 				+ (cC[k00 + 1] * (1 - tx) + cC[k10 + 1] * tx) * tz
-			local flat = (cF[k00] * (1 - tx) + cF[k10] * tx) * (1 - tz)
-				+ (cF[k00 + 1] * (1 - tx) + cF[k10 + 1] * tx) * tz
 			-- the biome: nearest coarse sample, with a ragged edge
 			local jit = WorldMap.hash(x, z)
 			local bi = if tx + (jit - 0.5) * 0.6 > 0.5 then ia + 1 else ia
 			local bj = if tz + (WorldMap.hash(z, x) - 0.5) * 0.6 > 0.5 then ja + 1 else ja
 			local biome = cB[bi * CS + bj + 1]
-
-			-- small bumps, but not on flat town ground
-			if flat < 0.98 then
-				h += noise(x / 23, z / 23, 5.5) * 1.3 * (1 - flat) * (if biome == 4 then 3 else 1)
-			end
 
 			local water = if h < SEA then SEA else -1e9
 			local lake = WorldMap.lakeAt(x, z)

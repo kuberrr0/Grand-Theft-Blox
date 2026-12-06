@@ -2,18 +2,27 @@
 -- forest, mountains, farm country, desert, bayou, beaches and sea, joined
 -- up by highways and country roads, with towns and places to find.
 --
--- Order of work when the game starts:
---   1. roads and towns are built straight away (they are just parts);
---   2. the terrain is made square by square, nearest to the players first,
---      and each square gets its trees as soon as its ground exists.
+-- The land is designed by hand in Shared/WorldDesign (coast, regions,
+-- mountains, hills, mesas, lakes, fields, forests) and Shared/WorldMap
+-- (towns and roads). It is meant to be built ONCE in Studio and saved with
+-- the place, so it's a fixed map you can keep editing by hand:
 --
--- Optional: to skip making the terrain every time you press Play, run this
--- once in Studio's command bar (View > Command Bar), then save the place:
---     require(game.ServerScriptService.Server.OpenWorld).bakeTerrain()
--- The game notices the saved terrain and only plants the trees.
+--   1. Stop the game. Open the command bar (View > Command Bar) and run
+--          require(game.ServerScriptService.Server.OpenWorld).bakeWorld()
+--   2. Wait for "[World] done" in the Output window (several minutes).
+--   3. Save the place (File > Save).
+--
+-- From then on Play uses the saved Workspace.World and Terrain as they
+-- are, including any changes you make to them in Studio. Run bakeWorld
+-- again only if you change WorldDesign (it replaces the saved world, so
+-- hand edits made in Studio are lost).
+--
+-- If nothing has been saved yet, Play builds the same world on the fly
+-- (the terrain fills in around the players over a few minutes).
 
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -25,6 +34,7 @@ local TerrainGen = require(script.TerrainGen)
 local RoadBuilder = require(script.RoadBuilder)
 local Nature = require(script.Nature)
 local Towns = require(script.Towns)
+local Doors = require(script.Parent.World.Doors)
 
 local OpenWorld = {}
 
@@ -135,6 +145,17 @@ function OpenWorld.build()
 	if not Config.World.Enabled then
 		return
 	end
+	local saved = Workspace:FindFirstChild("World")
+	if saved and saved:GetAttribute("Baked") then
+		-- built in Studio and saved with the place: use it as it is
+		Doors.restore(saved)
+		OpenWorld.Ready = true
+		print("[World] using the world saved in the place")
+		return
+	end
+	if saved then
+		saved:Destroy()
+	end
 	local started = os.clock()
 	local folder = Instance.new("Folder")
 	folder.Name = "World"
@@ -170,15 +191,53 @@ function OpenWorld.build()
 	print(string.format("[World] roads and towns built in %.1f s", os.clock() - started))
 end
 
--- Make the terrain once in Studio (not while playing) so Play starts faster
-function OpenWorld.bakeTerrain()
+-- Build the whole world into the place, in Studio with the game stopped,
+-- so it can be saved (see the top of this file)
+function OpenWorld.bakeWorld()
+	if RunService:IsRunning() then
+		warn("[World] stop the game first, then run bakeWorld from the command bar")
+		return
+	end
+	if not Config.World.Enabled then
+		warn("[World] Config.World.Enabled is off")
+		return
+	end
+	local started = os.clock()
+	local old = Workspace:FindFirstChild("World")
+	if old then
+		old:Destroy()
+	end
 	local terrain = Workspace.Terrain
 	terrain:Clear()
-	print("[World] making the island's terrain - this takes a few minutes...")
+	print("[World] building the island - this takes several minutes...")
+
+	local folder = Instance.new("Folder")
+	folder.Name = "World"
+	folder.Parent = Workspace
+	edgeWalls(folder)
+	sky()
+	WorldPaths.roads()
+	WorldPaths.river()
+	Nature.start(folder, OpenWorld.afterTerrain)
+	RoadBuilder.build(folder)
+	print("[World] roads done")
+	Towns.build(folder, OpenWorld.afterTerrain)
+	print("[World] towns done; now the land and trees")
+	local lastShown = -1
 	TerrainGen.build(0.5, function(p)
-		print(string.format("[World] %d%%", math.floor(p * 100)))
-	end)
-	print("[World] done. Save the place (File > Save) to keep it.")
+		local pct = math.floor(p * 100)
+		if pct >= lastShown + 5 then
+			lastShown = pct
+			print(string.format("[World] %d%%", pct))
+		end
+	end, onSquare)
+	runReady()
+	folder:SetAttribute("Baked", true)
+	folder:SetAttribute("Design", TerrainGen.signature())
+	print(string.format("[World] done in %.0f s. Save the place (File > Save) to keep it.", os.clock() - started))
 end
+
+-- (older name)
+OpenWorld.bakeTerrain = OpenWorld.bakeWorld
 
 return OpenWorld

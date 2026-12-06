@@ -106,10 +106,12 @@ Config.Police = {
 -- The open world around the city: forest, mountains, farmland, desert,
 -- bayou, beaches and sea, joined up by highways and country roads.
 Config.World = {
+	-- The land itself is designed by hand in Shared/WorldDesign and saved into
+	-- the place from Studio (see the top of Server/OpenWorld/init.luau).
 	Enabled = true, -- false = just the city on its grass square, like before
 	Size = 16384, -- the world is this many studs across (about 5.4 km). The island fills most of it.
-	Seed = 7, -- change for a different coastline, hills and forests (towns and roads stay put)
-	TreeDensity = 1, -- 0.5 = half as many trees (faster on slow computers), 1.5 = thicker forests
+	Seed = 7, -- only decides each tree's exact shape and spot inside its hand-drawn patch
+	TreeDensity = 1, -- 0.5 = half as many trees, 1.5 = thicker forests (bake again after changing)
 	-- How far you can see is set in default.project.json (StreamingTargetRadius).
 }
 
