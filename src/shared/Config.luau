@@ -11,7 +11,17 @@ Config.City = {
 	RoadWidth = 56, -- two lanes each way plus room to park
 	SidewalkWidth = 16,
 	TreeCount = 70, -- trees and palms on the grass around the city
-	ClockTime = 14.5, -- time of day (0-24). Try 19 for sunset or 21 for night
+}
+
+-- Day and night. The sun moves, the sky changes colour, and street lamps,
+-- windows and car lights come on after dark.
+-- (While testing, type "!time 19" in chat to jump to 7 PM, or "!time stop".)
+Config.Time = {
+	StartHour = 9, -- time of day when the server starts (0-24). Try 18 for sunset or 22 for night
+	Cycle = true, -- false = the clock stays at StartHour
+	DayMinutes = 24, -- real minutes from 6 AM to 8 PM
+	NightMinutes = 10, -- real minutes from 8 PM to 6 AM
+	ShowClock = true, -- the time in the corner of the screen
 }
 
 Config.Car = {

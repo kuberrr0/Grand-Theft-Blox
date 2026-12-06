@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local WorldMap = require(Shared:WaitForChild("WorldMap"))
+local DayCycle = require(Shared:WaitForChild("DayCycle"))
 
 local player = Players.LocalPlayer
 
@@ -42,7 +43,7 @@ stripe.Parent = card
 local districtLabel = Instance.new("TextLabel")
 districtLabel.BackgroundTransparency = 1
 districtLabel.Position = UDim2.fromOffset(24, 6)
-districtLabel.Size = UDim2.new(1, -30, 0, 28)
+districtLabel.Size = UDim2.new(1, -120, 0, 28)
 districtLabel.Font = Enum.Font.GothamBlack
 districtLabel.TextSize = 24
 districtLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -60,6 +61,31 @@ blurbLabel.TextXAlignment = Enum.TextXAlignment.Left
 blurbLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
 blurbLabel.Text = ""
 blurbLabel.Parent = card
+
+-- The time of day, in the top right of the card
+local clockLabel = Instance.new("TextLabel")
+clockLabel.Name = "Clock"
+clockLabel.BackgroundTransparency = 1
+clockLabel.AnchorPoint = Vector2.new(1, 0)
+clockLabel.Position = UDim2.new(1, -12, 0, 8)
+clockLabel.Size = UDim2.fromOffset(92, 24)
+clockLabel.Font = Enum.Font.GothamBold
+clockLabel.TextSize = 18
+clockLabel.TextXAlignment = Enum.TextXAlignment.Right
+clockLabel.TextColor3 = Color3.fromRGB(255, 235, 190)
+clockLabel.Text = ""
+clockLabel.Visible = Config.Time.ShowClock ~= false
+clockLabel.Parent = card
+
+task.spawn(function()
+	while true do
+		local hour = DayCycle.now()
+		clockLabel.Text = DayCycle.format(hour)
+		-- warm by day, cool blue at night
+		clockLabel.TextColor3 = if DayCycle.isNight(hour) then Color3.fromRGB(170, 200, 255) else Color3.fromRGB(255, 235, 190)
+		task.wait(0.5)
+	end
+end)
 
 -- Building banner -------------------------------------------------------------------
 
