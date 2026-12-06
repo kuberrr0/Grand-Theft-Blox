@@ -30,7 +30,7 @@ local function add(room: Util.Room, cf: CFrame, label: string, object: string)
 end
 
 function Banking.start()
-	for _, room in Util.rooms({ "Bank" }) do
+	Util.eachRoom({ "Bank" }, function(room)
 		-- the teller windows (stand on the customer side of the glass)
 		local len = 2 * room.hx - 10
 		local cx = -room.hx + len / 2
@@ -38,10 +38,10 @@ function Banking.start()
 		add(room, room.cf * CFrame.new(cx, 3.2, counterZ - 1.8), "Banking", room.name)
 		-- the cash machine outside the front
 		add(room, room.cf * CFrame.new(room.hx + T - 4, 2.4, -(room.hz + T) - 2.6), "Use ATM", room.name .. " ATM")
-	end
-	for _, room in Util.rooms({ "Convenience Store", "Convenience" }) do
+	end)
+	Util.eachRoom({ "Convenience", "Convenience Store" }, function(room)
 		add(room, room.cf * CFrame.new(-room.hx + 3.4, 3, -room.hz + 3), "Use ATM", "ATM")
-	end
+	end)
 
 	-- deposit (positive) or withdraw (negative); 0 = everything
 	Net.on("Bank", function(player, op: any, amount: any)

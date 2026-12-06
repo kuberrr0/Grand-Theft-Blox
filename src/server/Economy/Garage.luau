@@ -424,8 +424,8 @@ function Garage.start()
 	buildPreviews()
 
 	-- the sales desks
-	dealerships = Util.rooms({ "Car Dealership", "Dealership" })
-	for _, room in dealerships do
+	Util.eachRoom({ "Dealership", "Car Dealership" }, function(room)
+		table.insert(dealerships, room)
 		Util.prompt(room.model, room.cf * CFrame.new(0, 3.2, room.hz - 8), {
 			action = "Browse cars",
 			object = room.name,
@@ -441,7 +441,7 @@ function Garage.start()
 			shop = "Cars",
 			name = "ShowroomPrompt",
 		})
-	end
+	end)
 	Net.on("BuyCar", buy)
 	Net.on("CallCar", call)
 	Net.on("SellCar", sell)

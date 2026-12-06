@@ -398,7 +398,7 @@ end
 -- little notes in the corner (same place as the pick-up messages)
 local notes = make("Frame", gui, {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -22, 0, 190),
+	Position = UDim2.new(1, -22, 0, 248),
 	Size = UDim2.fromOffset(300, 200),
 	BackgroundTransparency = 1,
 })

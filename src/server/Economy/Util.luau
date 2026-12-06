@@ -9,19 +9,21 @@ local Util = {}
 
 export type Room = Places.Room
 
--- Every room of these kinds of building. Each kind is given by both its
--- label and its short name (Zone parts carry the label, e.g. "Car Dealership").
-function Util.rooms(kinds: { string }): { Room }
-	local out, seen = {}, {}
+-- Call fn for every room of these kinds of building, now and as more
+-- appear (the towns out on the island are built after the city). Give
+-- each kind by its short name and its label ("Dealership", "Car
+-- Dealership") so it's found either way.
+function Util.eachRoom(kinds: { string }, fn: (Room) -> ())
+	local seen: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 	for _, kind in kinds do
-		for _, room in Places.rooms(kind) do
-			if not seen[room.model] then
-				seen[room.model] = true
-				table.insert(out, room)
+		Places.onRoom(kind, function(room)
+			if seen[room.model] then
+				return
 			end
-		end
+			seen[room.model] = true
+			fn(room)
+		end)
 	end
-	return out
 end
 
 -- An invisible spot with an "E" prompt on it

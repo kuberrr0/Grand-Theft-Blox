@@ -483,6 +483,12 @@ local function newJob(kind: string, room: Util.Room, cfg: any, share: number): J
 		prompts = {},
 	}
 	table.insert(jobs, job)
+	room.model.Destroying:Connect(function()
+		local i = table.find(jobs, job)
+		if i then
+			table.remove(jobs, i)
+		end
+	end)
 	return job
 end
 
@@ -935,19 +941,18 @@ local function step(dt: number, now: number)
 end
 
 function Heists.start()
-	for _, room in Util.rooms({ "Bank" }) do
-		setupBank(room)
-	end
-	for _, room in Util.rooms({ "Jewelry Store", "Jewelry" }) do
+	-- (towns out on the island appear a little later; they're picked up too)
+	Util.eachRoom({ "Bank" }, setupBank)
+	Util.eachRoom({ "Jewelry", "Jewelry Store" }, function(room)
 		setupJewelry(room, 1)
-	end
-	for _, room in Util.rooms({ "Watch Store", "Watch" }) do
+	end)
+	Util.eachRoom({ "Watch", "Watch Store" }, function(room)
 		setupJewelry(room, J.WatchShare)
-	end
-	for _, room in Util.rooms({ "Convenience Store", "Convenience" }) do
-		setupRegister(room)
-	end
-	print(("[Heists] %d places to rob"):format(#jobs))
+	end)
+	Util.eachRoom({ "Convenience", "Convenience Store" }, setupRegister)
+	task.delay(5, function()
+		print(("[Heists] %d places to rob"):format(#jobs))
+	end)
 
 	-- dying spills the bag; getting arrested loses it
 	local function onCharacter(player: Player, character: Model)
