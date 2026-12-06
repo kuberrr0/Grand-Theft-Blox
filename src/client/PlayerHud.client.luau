@@ -420,9 +420,10 @@ local shop = make("Frame", gui, {
 corner(shop, 14)
 make("UIStroke", shop, { Color = rgb(240, 200, 60), Transparency = 0.5, Thickness = 2 })
 make("UISizeConstraint", shop, { MaxSize = Vector2.new(760, 520) })
-make("TextLabel", shop, {
+local shopTitle = make("TextLabel", shop, {
 	Position = UDim2.fromOffset(24, 16),
-	Size = UDim2.fromOffset(500, 34),
+	Size = UDim2.fromOffset(470, 34),
+	TextScaled = true,
 	BackgroundTransparency = 1,
 	Font = Enum.Font.Michroma,
 	TextSize = 24,
@@ -431,6 +432,7 @@ make("TextLabel", shop, {
 	Text = "IRON RIDGE OUTFITTERS",
 	ZIndex = 11,
 })
+make("UITextSizeConstraint", shopTitle, { MaxTextSize = 24 })
 local shopCash = make("TextLabel", shop, {
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -64, 0, 18),
@@ -456,6 +458,15 @@ local closeButton = make("TextButton", shop, {
 	ZIndex = 11,
 })
 corner(closeButton, 8)
+-- frees the mouse while the menu is open, even in first person
+make("TextButton", shop, {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "",
+	Modal = true,
+	AutoButtonColor = false,
+	ZIndex = 10,
+})
 local shopStatus = make("TextLabel", shop, {
 	AnchorPoint = Vector2.new(0, 1),
 	Position = UDim2.new(0, 24, 1, -12),
@@ -465,7 +476,7 @@ local shopStatus = make("TextLabel", shop, {
 	TextSize = 15,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextColor3 = rgb(200, 200, 210),
-	Text = "Click Buy. Ammo boxes top up the weapon you already own.",
+	Text = "Click Buy. Ammo boxes top up a weapon you already own.   E or Esc to close.",
 	ZIndex = 11,
 })
 local list = make("ScrollingFrame", shop, {
@@ -705,15 +716,34 @@ local function buildShop()
 end
 buildShop()
 
-local function setShop(open: boolean)
+local shopOpenedAt = 0
+local shopCounter: BasePart? = nil
+local shopPrompt: ProximityPrompt? = nil
+
+local function setShop(open: boolean, prompt: ProximityPrompt?)
 	shop.Visible = open
 	player:SetAttribute("ShopOpen", open)
 	if open then
+		shopOpenedAt = os.clock()
+		local at = prompt and prompt.Parent
+		shopCounter = if at and at:IsA("BasePart") then at else nil
+		-- hide the "Browse" bubble while the menu is up (only on this screen)
+		if prompt then
+			prompt.Enabled = false
+			shopPrompt = prompt
+		end
+		shopTitle.Text = string.upper(if prompt and prompt.ObjectText ~= "" then prompt.ObjectText else "Gun Store")
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-		shopStatus.Text = "Click Buy. Ammo boxes top up a weapon you already own."
+		shopStatus.Text = "Click Buy. Ammo boxes top up a weapon you already own.   E or Esc to close."
 		shopStatus.TextColor3 = rgb(200, 200, 210)
 		for _, refresh in rows do
 			refresh()
+		end
+	else
+		shopCounter = nil
+		if shopPrompt then
+			shopPrompt.Enabled = true
+			shopPrompt = nil
 		end
 	end
 end
@@ -721,19 +751,31 @@ closeButton.MouseButton1Click:Connect(function()
 	setShop(false)
 end)
 ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
-	if who == player and prompt:GetAttribute("Shop") == "Guns" then
-		setShop(true)
+	if (who == nil or who == player) and prompt:GetAttribute("Shop") == "Guns" then
+		setShop(true, prompt)
 	end
 end)
 UserInputService.InputBegan:Connect(function(input, processed)
+	if not shop.Visible then
+		return
+	end
+	-- the same E press that opened the menu must not close it again
+	local justOpened = os.clock() - shopOpenedAt < 0.35
 	if
-		shop.Visible
-		and (
-			input.KeyCode == Enum.KeyCode.Escape
-			or input.KeyCode == Enum.KeyCode.ButtonB
-			or (input.KeyCode == Enum.KeyCode.E and not processed)
-		)
+		input.KeyCode == Enum.KeyCode.Escape
+		or input.KeyCode == Enum.KeyCode.ButtonB
+		or (input.KeyCode == Enum.KeyCode.E and not processed and not justOpened)
 	then
+		setShop(false)
+	end
+end)
+-- walking away from the counter closes the menu
+RunService.Heartbeat:Connect(function()
+	if not shop.Visible then
+		return
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or (shopCounter and (not shopCounter.Parent or (shopCounter.Position - root.Position).Magnitude > 20)) then
 		setShop(false)
 	end
 end)

@@ -254,6 +254,10 @@ local function onSeated(active: boolean, seat: BasePart?)
 		end)
 	else
 		stopDriving()
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health > 0 and humanoid:GetState() == Enum.HumanoidStateType.Seated then
+			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
 	end
 end
 
@@ -269,15 +273,40 @@ if player.Character then
 	task.spawn(onCharacter, player.Character)
 end
 
-UserInputService.InputBegan:Connect(function(input, typing)
-	if typing or not current then
+-- Getting out: the server lifts you out of the seat (see Server/Seats).
+-- If that doesn't arrive for some reason, leave the seat from here too.
+local exitRemote: RemoteEvent? = nil
+local exitRequested = 0
+
+local function getOut()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or not humanoid.SeatPart or os.clock() - exitRequested < 0.4 then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonY then
-		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			humanoid.Jump = true -- jumping is how you leave a seat
+	exitRequested = os.clock()
+	if not exitRemote then
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		exitRemote = remotes and remotes:FindFirstChild("ExitVehicle") :: RemoteEvent?
+	end
+	if exitRemote then
+		exitRemote:FireServer()
+	end
+	task.delay(0.6, function()
+		if humanoid.Parent and humanoid.SeatPart and os.clock() - exitRequested < 1 then
+			humanoid.Sit = false
+			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 		end
+	end)
+end
+
+UserInputService.InputBegan:Connect(function(input, typing)
+	if typing then
+		return
+	end
+	-- works in any seat we put you in, even if the dashboard didn't start
+	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonY then
+		getOut()
 	end
 end)
 
