@@ -21,6 +21,7 @@ local Damage = require(script.Parent.Damage)
 local VehicleDamage = require(script.Parent.VehicleDamage)
 local Wanted = require(script.Parent.Parent.Wanted)
 local Pedestrians = require(script.Parent.Parent.Pedestrians)
+local Places = require(script.Parent.Places)
 
 local Guns = {}
 
@@ -408,7 +409,7 @@ local function onThrow(player: Player, id: string, velocity: Vector3)
 	Debris:AddItem(grenade, def.Fuse + 1)
 end
 
-function Guns.start(city)
+function Guns.start(_city)
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	weaponRemote = Instance.new("RemoteEvent")
 	weaponRemote.Name = "Weapon"
@@ -425,11 +426,12 @@ function Guns.start(city)
 	fxFolder.Parent = Workspace
 
 	-- the shooting range in the gun store: firing there is no crime
-	for _, d in city.Folder:GetDescendants() do
-		if d:IsA("BasePart") and d.Name == "Zone" and d.Parent and d.Parent:GetAttribute("Kind") == "GunShop" then
-			table.insert(rangeZones, d)
+	Places.onRoom("GunShop", function(room)
+		local zone = room.model:FindFirstChild("Zone") :: BasePart?
+		if zone and not table.find(rangeZones, zone) then
+			table.insert(rangeZones, zone)
 		end
-	end
+	end)
 
 	weaponRemote.OnServerEvent:Connect(function(player, action, a, b, c)
 		local ok, err = pcall(function()
