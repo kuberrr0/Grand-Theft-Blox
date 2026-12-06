@@ -15,6 +15,7 @@ local Loadout = require(script.Parent.Loadout)
 local Damage = require(script.Parent.Damage)
 local Places = require(script.Parent.Places)
 local Wanted = require(script.Parent.Parent.Wanted)
+local Seats = require(script.Parent.Parent.Seats)
 
 local Health = {}
 
@@ -108,8 +109,7 @@ function Health.arrest(player: Player)
 	arresting[player] = true
 	player:SetAttribute("Arrested", true)
 	if humanoid.SeatPart then
-		humanoid.Sit = false
-		humanoid.Jump = true
+		Seats.eject(humanoid)
 		task.wait(0.3)
 	end
 	humanoid:UnequipTools()

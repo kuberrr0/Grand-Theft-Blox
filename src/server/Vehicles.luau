@@ -19,6 +19,7 @@ local Wanted = require(script.Parent.Wanted)
 local Pedestrians = require(script.Parent.Pedestrians)
 local CityBuilder = require(script.Parent.CityBuilder)
 local VehicleModels = require(script.Parent.VehicleModels)
+local Seats = require(script.Parent.Seats)
 
 local Vehicles = {}
 
@@ -80,6 +81,42 @@ function Vehicles.setIdle(v: Vehicle)
 	v.model:SetAttribute("Driven", false)
 end
 
+-- Where to stand someone who just got out: beside the driver's door if
+-- it's clear, otherwise the passenger side, behind, in front, or on top.
+local standSize = Vector3.new(2.5, 4.5, 2.5)
+function Vehicles.exitSpot(v: Vehicle, character: Model): CFrame
+	local cf = v.chassis.CFrame
+	local flatLook = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+	if flatLook.Magnitude < 0.1 then
+		flatLook = Vector3.zAxis
+	end
+	flatLook = flatLook.Unit
+	local upright = CFrame.lookAt(cf.Position, cf.Position + flatLook)
+	local _, _, sz = VehicleModels.seatPosition(v.spec)
+	local side = v.spec.Width / 2 + 2.5
+	local ends = v.spec.Length / 2 + 3
+	local tries = {
+		Vector3.new(-side, 3, sz), -- driver's door
+		Vector3.new(side, 3, sz), -- passenger side
+		Vector3.new(-side, 3, sz + 4),
+		Vector3.new(side, 3, sz + 4),
+		Vector3.new(0, 3, ends), -- behind
+		Vector3.new(0, 3, -ends), -- in front
+	}
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { v.model, character, Workspace.Terrain }
+	params.RespectCanCollide = true
+	for _, offset in tries do
+		local spot = upright * CFrame.new(offset)
+		if #Workspace:GetPartBoundsInBox(spot, standSize, params) == 0 then
+			return spot
+		end
+	end
+	-- boxed in on every side: climb out onto the roof
+	return upright * CFrame.new(0, VehicleTypes.roofTop(v.spec) + 2.5, 0)
+end
+
 local function hookUp(v: Vehicle)
 	local lastDriver: Humanoid? = nil
 
@@ -116,19 +153,19 @@ local function hookUp(v: Vehicle)
 				v.chassis:SetNetworkOwner(nil)
 			end)
 			Vehicles.setIdle(v)
-			-- Put the driver down next to the driver's door
+			-- Put the driver down next to the driver's door (or wherever
+			-- there's room, if a wall or another car is in the way)
 			local previous = lastDriver
 			lastDriver = nil
 			if previous and previous.Parent then
-				local root = previous.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local character = previous.Parent :: Model
+				local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if root then
-					local _, _, sz = VehicleModels.seatPosition(v.spec)
 					task.defer(function()
-						local cf = v.chassis.CFrame
-						root.CFrame = CFrame.lookAt(
-							(cf * CFrame.new(-(v.spec.Width / 2 + 3), 3, sz)).Position,
-							(cf * CFrame.new(-(v.spec.Width / 2 + 3), 3, sz - 5)).Position
-						)
+						if root.Parent and v.chassis.Parent then
+							root.AssemblyLinearVelocity = Vector3.zero
+							root.CFrame = Vehicles.exitSpot(v, character)
+						end
 					end)
 				end
 			end
@@ -304,6 +341,24 @@ function Vehicles.start(city)
 	if nearSpot then
 		Vehicles.spawn("Sports", nearSpot, { color = Color3.fromRGB(255, 90, 160), permanent = true })
 	end
+
+	-- F: get out. The server lifts you out of the seat, which always works
+	-- (a jump from your own computer can be ignored, see Seats)
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local exitRemote = Instance.new("RemoteEvent")
+	exitRemote.Name = "ExitVehicle"
+	exitRemote.Parent = remotes
+	exitRemote.OnServerEvent:Connect(function(player)
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or not humanoid.SeatPart then
+			return
+		end
+		if player:GetAttribute("Arrested") then
+			return
+		end
+		Seats.eject(humanoid)
+	end)
 
 	watchForCrashes(city)
 	task.spawn(tidyLoop)
