@@ -89,6 +89,12 @@ local function hookUp(v: Vehicle)
 		if not humanoid or humanoid.Health <= 0 or v.seat.Occupant or humanoid.SeatPart then
 			return
 		end
+		-- someone's own car (Economy/Garage): only they can drive it
+		local owner = v.model:GetAttribute("OwnerId")
+		if owner and owner ~= player.UserId then
+			Wanted.notify(player, "That's " .. tostring(v.model:GetAttribute("OwnerName")) .. "'s car. It's locked")
+			return
+		end
 		if v.onTaken then
 			local taken = v.onTaken
 			v.onTaken = nil
