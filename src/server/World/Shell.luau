@@ -151,6 +151,22 @@ local function buildRoof(b, W: number, D: number, top: number, spec, rng: Random
 	end
 end
 
+-- Marks glass that lights up after dark (Client/DayNight does the lighting):
+--   single  = one window pane, lit or dark as a whole
+--   band    = a strip of glass around a floor; offices along it light up
+--   curtain = a whole glass tower; window by window, floor by floor
+-- faces says which sides show (F/B = front/back, L/R = left/right).
+local function nightWindow(part: BasePart, kind: string, faces: string?)
+	part:SetAttribute("Kind", kind)
+	if faces then
+		part:SetAttribute("Faces", faces)
+	end
+	if kind == "curtain" then
+		part:SetAttribute("FloorHeight", UPPER_FLOOR_HEIGHT)
+	end
+	part:AddTag("NightWindow")
+end
+
 local function buildUpper(b, W: number, D: number, GH: number, floors: number, spec, rng: Random)
 	if floors <= 0 then
 		b:box(0, GH, 0, W, 0.6, D, spec.trim, Enum.Material.Concrete)
@@ -163,7 +179,8 @@ local function buildUpper(b, W: number, D: number, GH: number, floors: number, s
 
 	if style == "curtain" then
 		-- a glass tower with thin floor lines
-		b:box(0, GH, 0, W, upperH, D, glass, Enum.Material.Glass, { reflect = 0.25 })
+		local tower = b:box(0, GH, 0, W, upperH, D, glass, Enum.Material.Glass, { reflect = 0.25 })
+		nightWindow(tower, "curtain", "FBLR")
 		for f = 0, floors do
 			b:box(0, GH + f * UPPER_FLOOR_HEIGHT - 0.3, 0, W + 0.3, 0.6, D + 0.3, spec.trim, Enum.Material.Metal, { collide = false })
 		end
@@ -177,20 +194,25 @@ local function buildUpper(b, W: number, D: number, GH: number, floors: number, s
 		for f = 0, floors - 1 do
 			local y = GH + f * UPPER_FLOOR_HEIGHT + 3
 			if style == "bands" then
-				b:box(0, y, 0, W - 3, 4.6, D + 0.3, glass, Enum.Material.Glass, { reflect = 0.2, collide = false })
-				b:box(0, y, 0, W + 0.3, 4.6, D - 3, glass, Enum.Material.Glass, { reflect = 0.2, collide = false })
+				local frontBand = b:box(0, y, 0, W - 3, 4.6, D + 0.3, glass, Enum.Material.Glass, { reflect = 0.2, collide = false })
+				local sideBand = b:box(0, y, 0, W + 0.3, 4.6, D - 3, glass, Enum.Material.Glass, { reflect = 0.2, collide = false })
+				nightWindow(frontBand, "band", "FB")
+				nightWindow(sideBand, "band", "LR")
 			else
 				-- separate windows on the front and both sides
 				local px = -W / 2 + 4
 				while px + 2 < W / 2 - 2 do
-					b:box(px + 1.6, y, -D / 2 - 0.1, 3.2, 5, 0.4, glass, Enum.Material.Glass, { reflect = 0.2, collide = false })
+					local pane = b:box(px + 1.6, y, -D / 2 - 0.1, 3.2, 5, 0.4, glass, Enum.Material.Glass, { reflect = 0.2, collide = false })
+					nightWindow(pane, "single")
 					b:box(px + 1.6, y - 0.3, -D / 2 - 0.3, 3.8, 0.3, 0.6, spec.trim, Enum.Material.Concrete, { collide = false })
 					px += 6
 				end
 				local pz = -D / 2 + 4
 				while pz + 2 < D / 2 - 2 do
 					for _, side in { -1, 1 } do
-						b:box(side * (W / 2 + 0.1), y, pz + 1.6, 0.4, 5, 3.2, glass, Enum.Material.Glass, { reflect = 0.2, collide = false })
+						local pane =
+							b:box(side * (W / 2 + 0.1), y, pz + 1.6, 0.4, 5, 3.2, glass, Enum.Material.Glass, { reflect = 0.2, collide = false })
+						nightWindow(pane, "single")
 					end
 					pz += 7
 				end
